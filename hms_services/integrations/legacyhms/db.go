@@ -26,6 +26,9 @@ func Open(cfg config.LegacyDatabase) (*sql.DB, error) {
 	mc.User = cfg.User
 	mc.Passwd = cfg.Password.Reveal()
 	mc.DBName = cfg.Name
+	// Experiment, not committed: the legacy columns are latin1_swedish_ci and the driver defaults to utf8mb4, so
+	// comparing a bound parameter against pegawai.nik is refused with error 1267.
+	mc.Collation = "latin1_swedish_ci"
 	mc.Timeout = cfg.Timeout
 	mc.ReadTimeout = cfg.Timeout
 	mc.WriteTimeout = cfg.Timeout
