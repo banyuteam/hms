@@ -182,7 +182,7 @@ describe('Home', () => {
   it('shows no administration card without the permission', async () => {
     state.permissions = [];
     renderApp('/');
-    expect((await screen.findAllByText('Staff · view only')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Staff')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('heading', { name: 'Administration' })).not.toBeInTheDocument();
   });
 });
