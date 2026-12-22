@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -57,7 +58,18 @@ func (e pgEnv) caller(t *testing.T) Caller {
 	return Caller{UserID: userID, OrganizationID: org.OrganizationID, FacilityID: org.FacilityID, RequestID: "test-" + tag, Channel: "web"}
 }
 
+// removals berdiri sebagai FileVolume. Tes ini cuma menempuh jalur penghapusan — berkas tersimpan ikut
+// terbuang bersama sumbernya — jadi Save dan Read tidak pernah tercapai dan mengatakannya, bukan berpura-pura
+// bekerja. Keduanya ada semata-mata karena FileVolume menuntutnya.
 type removals struct{ keys []string }
+
+func (r *removals) Save(time.Time, string, []byte) (string, error) {
+	return "", errors.New("removals: Save bukan bagian dari tes ini")
+}
+
+func (r *removals) Read(string, []byte) ([]byte, error) {
+	return nil, errors.New("removals: Read bukan bagian dari tes ini")
+}
 
 func (r *removals) Remove(key string) error { r.keys = append(r.keys, key); return nil }
 
@@ -66,7 +78,9 @@ func TestPGCatalogue(t *testing.T) {
 	ctx := context.Background()
 	c, other := e.caller(t), e.caller(t)
 	rm := &removals{}
-	svc := NewService(e.rt, rm, nil)
+	// scanner nil: tes ini tidak mengunggah apa pun, dan jalur unggah satu-satunya yang memakainya.
+	// onProblem nil: seluruh pemanggilnya dijaga `s.problem != nil`.
+	svc := NewService(e.rt, rm, nil, nil)
 
 	link, err := svc.Create(ctx, c, Input{Title: "Synthetic guideline", Type: TypeURL, URL: str("https://example.org/guide"),
 		Publisher: str("Synthetic ministry"), DataTitles: []string{"Chapter 1", "Chapter 2"}})
