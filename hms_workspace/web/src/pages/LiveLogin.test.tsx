@@ -170,7 +170,10 @@ describe('live sign-in through hms_services (auth-v1: Khanza user ID + password)
       await screen.findByRole('button', { name: 'dr. Test Synthetic HMS staff — User menu' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Connected to Khanza')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Staff · view only').length).toBeGreaterThan(0);
+    // "Staf", tanpa "view only". Sesi Khanza membawa izin, bukan peran dokter/pegawai, dan useRoleLabel()
+    // mengembalikan label yang sama untuk setiap sesi langsung — jadi "view only" akan berbohong pada sesi
+    // yang izinnya memang boleh menyunting.
+    expect(screen.getAllByText('Staff').length).toBeGreaterThan(0);
     expect(screen.queryByText('Open & edit')).not.toBeInTheDocument();
   });
 
