@@ -10,6 +10,8 @@ import {
   getBalanceSheet,
   getCashFlow,
   getIncomeStatement,
+  getLedger,
+  getLedgerAccounts,
   getTrialBalance,
   getWorksheet,
   type AccountingGroup,
@@ -19,16 +21,14 @@ import {
   type WorksheetTotals,
 } from './accountingApi';
 
-type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow' | 'neracaLajur';
+type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow' | 'neracaLajur' | 'bukuBesar';
 
 /**
  * "Keuangan" window (`/accounting`): the financial statements of the accounting application, read through
  * hms_services (ADR-SVC-014). Read-only, and holds no patient data.
  *
- * Five reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
- * total — the trial balance is a flat table with two flags of its own, the cash flow statement is two long lists
- * of postings, and the worksheet is six columns with three stages of totals. Two still to come: ageing buckets,
- * and a ledger that needs an account chosen first.
+ * Six reports: the five the owner listed on 2026-12-22, plus the balance sheet, which he did not list but which
+ * was already built. Ageing is the one left, and he grouped it with the subsidiary ledgers rather than here.
  */
 export function AccountingWindow() {
   const { t } = useI18n();
@@ -41,13 +41,14 @@ export function AccountingWindow() {
   const canNeracaSaldo = usePermission(ACCOUNTING_PERMISSIONS.neracaSaldo);
   const canCashFlow = usePermission(ACCOUNTING_PERMISSIONS.cashFlow);
   const canNeracaLajur = usePermission(ACCOUNTING_PERMISSIONS.neracaLajur);
+  const canBukuBesar = usePermission(ACCOUNTING_PERMISSIONS.bukuBesar);
 
   // Synthetic data would mean inventing a balance sheet, and an invented balance sheet is exactly the thing that
   // ends up in a screenshot. The window says so instead, the same as the tariff book.
   if (!isLiveApi()) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.liveOnly')} />;
   }
-  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow && !canNeracaLajur) {
+  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow && !canNeracaLajur && !canBukuBesar) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.forbidden')} />;
   }
 
@@ -57,6 +58,7 @@ export function AccountingWindow() {
   if (canNeracaSaldo) allowed.push('neracaSaldo');
   if (canCashFlow) allowed.push('cashFlow');
   if (canNeracaLajur) allowed.push('neracaLajur');
+  if (canBukuBesar) allowed.push('bukuBesar');
   const current = allowed.includes(report) ? report : allowed[0];
 
   return (
@@ -107,6 +109,7 @@ export function AccountingWindow() {
       {current === 'neracaSaldo' && <NeracaSaldo {...period} />}
       {current === 'cashFlow' && <CashFlow {...period} />}
       {current === 'neracaLajur' && <NeracaLajur {...period} />}
+      {current === 'bukuBesar' && <BukuBesar {...period} />}
     </div>
   );
 }
@@ -315,6 +318,86 @@ function BarisNeracaSaldo({
  */
 function indent(depth: number): number {
   return Math.max(0, depth - 1) * 16;
+}
+
+function BukuBesar({ year, month }: { year: number; month: number }) {
+  const { t, locale } = useI18n();
+  const [chosen, setChosen] = useState<number | null>(null);
+  const accountId = useId();
+
+  const daftar = useResource(['accounting', 'buku-besar', 'akun', year, month], () =>
+    getLedgerAccounts(year, month),
+  );
+
+  // The list is per period, so an account picked in one month may not exist in the next. Derived rather than
+  // reset in an effect: if the chosen id is not in the list that arrived, nothing is chosen, and that is true
+  // the moment the list changes instead of one render later.
+  const pilihan = daftar.data?.akun ?? [];
+  const selected = pilihan.some((a) => a.id === chosen) ? chosen : null;
+
+  const buku = useResource(
+    ['accounting', 'buku-besar', year, month, selected],
+    () => getLedger(year, month, selected as number),
+    { enabled: selected !== null },
+  );
+
+  if (daftar.isPending) return <LoadingState message={t('accounting.loading')} />;
+  if (daftar.error || !daftar.data) {
+    return <ErrorState title={t('accounting.bukuBesar.title')} message={t('accounting.failed')} />;
+  }
+
+  return (
+    <div className="flex flex-col gap-16 overflow-auto">
+      <div className={`${formStyles.field} max-w-[480px]`}>
+        <label htmlFor={accountId}>{t('accounting.bukuBesar.account')}</label>
+        <select
+          id={accountId}
+          className={formStyles.input}
+          value={selected === null ? '' : String(selected)}
+          onChange={(e) => setChosen(e.target.value === '' ? null : Number(e.target.value))}
+        >
+          <option value="">{t('accounting.bukuBesar.choose')}</option>
+          {pilihan.map((a) => (
+            <option key={a.id} value={a.id}>
+              {`${a.kode} — ${a.nama}`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* One account at a time is the report's own rule, not this screen's: October 2026 across every account is
+          5.225 rows, and both the accounting application and hms_services refuse that. Said here so the person
+          does not look for an "all accounts" option that was deliberately not built. */}
+      {selected === null && (
+        <p className="type-body m-0 text-ink-muted">{t('accounting.bukuBesar.pickFirst')}</p>
+      )}
+
+      {selected !== null && buku.isPending && <LoadingState message={t('accounting.loading')} />}
+      {selected !== null && (buku.error || (!buku.isPending && !buku.data)) && (
+        <ErrorState title={t('accounting.bukuBesar.title')} message={t('accounting.failed')} />
+      )}
+      {selected !== null &&
+        buku.data?.akun.map((akun) => (
+          <div key={akun.kode} className="flex flex-col gap-8">
+            <dl className="type-body m-0 grid grid-cols-[1fr_auto] gap-x-16 gap-y-8">
+              <dt className="m-0 text-ink-secondary">{t('accounting.col.opening')}</dt>
+              <dd className="m-0 text-right tabular-nums">{money(akun.saldo_awal, locale)}</dd>
+              <dt className="m-0 text-ink-secondary">{t('accounting.col.debit')}</dt>
+              <dd className="m-0 text-right tabular-nums">{money(akun.total_debit, locale)}</dd>
+              <dt className="m-0 text-ink-secondary">{t('accounting.col.credit')}</dt>
+              <dd className="m-0 text-right tabular-nums">{money(akun.total_kredit, locale)}</dd>
+              <dt className="m-0 font-medium text-ink">{t('accounting.col.closing')}</dt>
+              <dd className="m-0 text-right font-medium tabular-nums">
+                {money(akun.saldo_akhir, locale)}
+              </dd>
+            </dl>
+            {/* The same paged list the cash flow statement uses: one account in one month runs to 137 postings
+                for the cashier's account alone. */}
+            <DaftarJurnal rows={akun.baris} locale={locale} />
+          </div>
+        ))}
+    </div>
+  );
 }
 
 function NeracaLajur({ year, month }: { year: number; month: number }) {

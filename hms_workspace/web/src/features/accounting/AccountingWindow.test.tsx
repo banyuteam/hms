@@ -135,6 +135,36 @@ const worksheet = {
   },
 };
 
+/** The picker, composed by hms_services from the period's trial balance: code and name, never a balance. */
+const ledgerAccounts = {
+  periode: { tahun: 2026, bulan: 11 },
+  akun: [
+    { id: 3, kode: '1.110', nama: 'Kas Bendahara' },
+    { id: 4, kode: '1.111', nama: 'Kas Kasir' },
+  ],
+};
+
+const ledger = {
+  periode: { tahun: 2026, bulan: 11 },
+  akun: [
+    {
+      kode: '1.110',
+      nama: 'Kas Bendahara',
+      saldo_normal: 'debit',
+      saldo_awal: 2000,
+      total_debit: 3000,
+      total_kredit: 1000,
+      saldo_akhir: 4000,
+      baris: [
+        {
+          id: 5001, tanggal: '2026-11-02', no_jurnal: 'JNL-2026-000001', jenis: 'kas',
+          keterangan: 'Setoran tunai', kode_pembantu: null, debit: 3000, kredit: 0,
+        },
+      ],
+    },
+  ],
+};
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const urls = () => fetchMock.mock.calls.map((c) => String(c[0]));
 
@@ -197,10 +227,12 @@ describe('AccountingWindow (financial reports)', () => {
     expect(screen.queryByRole('tab', { name: 'Trial balance' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Cash flow' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Worksheet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'General ledger' })).not.toBeInTheDocument();
     expect(urls().some((u) => u.includes('laba-rugi'))).toBe(false);
     expect(urls().some((u) => u.includes('neraca-saldo'))).toBe(false);
     expect(urls().some((u) => u.includes('cash-flow'))).toBe(false);
     expect(urls().some((u) => u.includes('neraca-lajur'))).toBe(false);
+    expect(urls().some((u) => u.includes('buku-besar'))).toBe(false);
   });
 
   it('switches between the two reports, asking for each in turn', async () => {
@@ -334,6 +366,64 @@ describe('AccountingWindow (financial reports)', () => {
     const { unmount } = show(['accounting.neraca_lajur.read']);
     expect(await screen.findAllByText('Net profit')).not.toHaveLength(0);
     unmount();
+  });
+
+  it('opens the ledger only once an account is chosen', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(ok(url.includes('/akun') ? ledgerAccounts : ledger)),
+    );
+
+    show(['accounting.buku_besar.read']);
+
+    // The picker arrives first, and nothing is asked of the ledger until an account is named: the report
+    // refuses a request without one, so asking would only produce a 400.
+    expect(await screen.findByLabelText('Account')).toBeInTheDocument();
+    expect(screen.getByText(/Choose an account first/)).toBeInTheDocument();
+    expect(urls().some((u) => u.includes('/buku-besar/akun'))).toBe(true);
+    expect(urls().some((u) => /buku-besar\?/.test(u))).toBe(false);
+
+    await userEvent.selectOptions(screen.getByLabelText('Account'), '3');
+
+    expect(await screen.findByText('Setoran tunai')).toBeInTheDocument();
+    expect(urls().some((u) => u.includes('account_id=3'))).toBe(true);
+    expect(screen.getByText('4,000.00')).toBeInTheDocument();
+  });
+
+  it('drops a chosen account that the new period does not have', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+
+    // Keyed on which period was asked for rather than on a month number: the picker starts at the current
+    // month, whatever month the test happens to run in.
+    const firstPeriod: string[] = [];
+    fetchMock.mockImplementation((url: string) => {
+      if (!url.includes('/akun')) return Promise.resolve(ok(ledger));
+      const period = new URL(url, 'http://x').searchParams;
+      const key = `${period.get('year')}-${period.get('month')}`;
+      if (firstPeriod.length === 0) firstPeriod.push(key);
+      // The month the test opens on has account 3; any other month has a different account entirely.
+      return Promise.resolve(
+        ok(
+          key === firstPeriod[0]
+            ? ledgerAccounts
+            : { periode: { tahun: 2026, bulan: 10 }, akun: [{ id: 9, kode: '2.110', nama: 'Hutang Usaha' }] },
+        ),
+      );
+    });
+
+    show(['accounting.buku_besar.read']);
+    await screen.findByLabelText('Account');
+    await userEvent.selectOptions(screen.getByLabelText('Account'), '3');
+    await screen.findByText('Setoran tunai');
+
+    const period = screen.getByLabelText('Period') as HTMLSelectElement;
+    const other = Array.from(period.options).find((o) => o.value !== period.value)!;
+    await userEvent.selectOptions(period, other.value);
+
+    // Account 3 is not in the other month's list, so nothing is chosen and the ledger is not asked for an
+    // account that does not exist there.
+    expect(await screen.findByText(/Choose an account first/)).toBeInTheDocument();
+    expect(screen.queryByText('Setoran tunai')).not.toBeInTheDocument();
   });
 
   it('asks for the period the person picked', async () => {

@@ -14,6 +14,7 @@ export const ACCOUNTING_PERMISSIONS = {
   neracaSaldo: 'accounting.neraca_saldo.read',
   cashFlow: 'accounting.cash_flow.read',
   neracaLajur: 'accounting.neraca_lajur.read',
+  bukuBesar: 'accounting.buku_besar.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -215,6 +216,51 @@ const worksheetSchema = z.object({
 });
 export type Worksheet = z.infer<typeof worksheetSchema>;
 
+/**
+ * One choice in the ledger's account picker. Code and name only — a picker carrying balances would be a second
+ * trial balance behind a different permission.
+ *
+ * The list is composed by hms_services from the period's trial balance (ADR-SVC-014 Decision 12): the accounting
+ * application has no account-list endpoint, and taking it per period means the picker offers only accounts that
+ * exist in the books that month.
+ */
+const ledgerAccountOption = z.object({
+  id: z.number(),
+  kode: z.string(),
+  nama: z.string(),
+});
+export type LedgerAccountOption = z.infer<typeof ledgerAccountOption>;
+
+const ledgerAccountsSchema = z.object({
+  periode: period,
+  akun: z.array(ledgerAccountOption),
+});
+export type LedgerAccounts = z.infer<typeof ledgerAccountsSchema>;
+
+/**
+ * The ledger of one account for one month: its opening balance, the postings, and where it ended.
+ *
+ * One account at a time is not a limitation of this screen but of the report: October 2026 across every account
+ * is 5.225 rows, and both the accounting application's own PDF route and hms_services refuse that.
+ */
+const ledgerAccountSchema = z.object({
+  kode: z.string(),
+  nama: z.string(),
+  saldo_normal: z.string().nullable(),
+  saldo_awal: z.number(),
+  total_debit: z.number(),
+  total_kredit: z.number(),
+  saldo_akhir: z.number(),
+  baris: z.array(journalLine),
+});
+export type LedgerAccount = z.infer<typeof ledgerAccountSchema>;
+
+const ledgerSchema = z.object({
+  periode: period,
+  akun: z.array(ledgerAccountSchema),
+});
+export type Ledger = z.infer<typeof ledgerSchema>;
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
@@ -239,4 +285,15 @@ export async function getCashFlow(year: number, month: number): Promise<CashFlow
 
 export async function getWorksheet(year: number, month: number): Promise<Worksheet> {
   return parse(worksheetSchema, await liveGet('/accounting/neraca-lajur', { year, month }));
+}
+
+export async function getLedgerAccounts(year: number, month: number): Promise<LedgerAccounts> {
+  return parse(ledgerAccountsSchema, await liveGet('/accounting/buku-besar/akun', { year, month }));
+}
+
+export async function getLedger(year: number, month: number, accountId: number): Promise<Ledger> {
+  return parse(
+    ledgerSchema,
+    await liveGet('/accounting/buku-besar', { year, month, account_id: accountId }),
+  );
 }
