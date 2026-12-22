@@ -5,3 +5,4 @@
 /deployment/secrets/*
 !/deployment/secrets/.gitkeep
 !/deployment/secrets/README.md
+runbook.md
