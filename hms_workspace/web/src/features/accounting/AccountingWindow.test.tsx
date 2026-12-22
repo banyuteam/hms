@@ -107,6 +107,34 @@ const cashFlow = {
   saldo_akhir: 6989,
 };
 
+/**
+ * A worksheet that holds the two relationships verified against November 2026:
+ *   totals_akhir    = totals + penyeimbang
+ *   totals_konvensi = totals_akhir − jembatan
+ * Expenses exceed revenue, so the balancing figure sits on the credit side of the income columns and laba_rugi
+ * is negative.
+ */
+const worksheet = {
+  periode: { tahun: 2026, bulan: 11 },
+  data: {
+    rows: [
+      {
+        code: '1.110', name: 'Kas Bendahara', type: 'asset', turunan: false,
+        ns_debit: 1000, ns_credit: 0, lr_debit: 0, lr_credit: 0, ner_debit: 1000, ner_credit: 0,
+      },
+    ],
+    totals: { ns_debit: 1000, ns_credit: 1000, lr_debit: 600, lr_credit: 400, ner_debit: 400, ner_credit: 600 },
+    penyeimbang: { lr_debit: 0, lr_credit: 200, ner_debit: 200, ner_credit: 0 },
+    totals_akhir: { ns_debit: 1000, ns_credit: 1000, lr_debit: 600, lr_credit: 600, ner_debit: 600, ner_credit: 600 },
+    jembatan: { ns: 100, lr: 0, ner: 100 },
+    totals_konvensi: { ns_debit: 900, ns_credit: 900, lr_debit: 600, lr_credit: 600, ner_debit: 500, ner_credit: 500 },
+    laba_rugi: -200,
+    laba_tahun_lalu: 0,
+    year: 2026,
+    month: 11,
+  },
+};
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const urls = () => fetchMock.mock.calls.map((c) => String(c[0]));
 
@@ -168,9 +196,11 @@ describe('AccountingWindow (financial reports)', () => {
     expect(screen.queryByRole('tab', { name: 'Income statement' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Trial balance' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Cash flow' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Worksheet' })).not.toBeInTheDocument();
     expect(urls().some((u) => u.includes('laba-rugi'))).toBe(false);
     expect(urls().some((u) => u.includes('neraca-saldo'))).toBe(false);
     expect(urls().some((u) => u.includes('cash-flow'))).toBe(false);
+    expect(urls().some((u) => u.includes('neraca-lajur'))).toBe(false);
   });
 
   it('switches between the two reports, asking for each in turn', async () => {
@@ -264,6 +294,46 @@ describe('AccountingWindow (financial reports)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Show'), 'pengeluaran');
     expect(screen.getByText('Pengeluaran 0')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+  });
+
+  it('shows the worksheet totals as three stages, including the Finance convention', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(worksheet));
+
+    show(['accounting.neraca_lajur.read']);
+
+    expect(await screen.findByText('Kas Bendahara')).toBeInTheDocument();
+    expect(urls()[0]).toContain('/api/v1/accounting/neraca-lajur');
+
+    // All three must be on screen. Showing only the ledger total is how someone compares the wrong figure
+    // against LAP KEU and reports a discrepancy that is not one.
+    const akhir = screen.getByText('Total after the balancing figure').closest('tr')!;
+    expect(within(akhir).getAllByText('600.00')).toHaveLength(4);
+
+    const konvensi = screen.getByText(/Finance department.s convention/).closest('tr')!;
+    expect(within(konvensi).getAllByText('900.00')).toHaveLength(2);
+    expect(within(konvensi).getAllByText('500.00')).toHaveLength(2);
+
+    const jembatan = screen.getByText('Convention adjustment').closest('tr')!;
+    expect(within(jembatan).getAllByText('100.00')).toHaveLength(2);
+  });
+
+  it('names the balancing figure from the sign the books reported', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(worksheet));
+
+    show(['accounting.neraca_lajur.read']);
+    // laba_rugi is negative, so this month is a loss — read from the figure, not guessed from the columns.
+    expect(await screen.findByText('Net loss')).toBeInTheDocument();
+    expect(screen.queryByText('Net profit')).not.toBeInTheDocument();
+
+    resourceCache.clear();
+    fetchMock.mockResolvedValue(
+      ok({ ...worksheet, data: { ...worksheet.data, laba_rugi: 200 } }),
+    );
+    const { unmount } = show(['accounting.neraca_lajur.read']);
+    expect(await screen.findAllByText('Net profit')).not.toHaveLength(0);
+    unmount();
   });
 
   it('asks for the period the person picked', async () => {

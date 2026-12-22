@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { formStyles } from '@/components/formStyles';
 import { isLiveApi } from '@/api/liveApi';
 import { ErrorState, LoadingState } from '@/components/QueryState';
@@ -11,22 +11,24 @@ import {
   getCashFlow,
   getIncomeStatement,
   getTrialBalance,
+  getWorksheet,
   type AccountingGroup,
   type AccountingLine,
   type JournalLine,
   type TrialBalanceRow,
+  type WorksheetTotals,
 } from './accountingApi';
 
-type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow';
+type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow' | 'neracaLajur';
 
 /**
  * "Keuangan" window (`/accounting`): the financial statements of the accounting application, read through
  * hms_services (ADR-SVC-014). Read-only, and holds no patient data.
  *
- * Four reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
- * total — the trial balance is a flat table with its own two flags, and the cash flow statement is two long
- * lists of postings. The three still to come each have a shape of their own: a six-column worksheet, ageing
- * buckets, and a ledger that needs an account chosen first.
+ * Five reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
+ * total — the trial balance is a flat table with two flags of its own, the cash flow statement is two long lists
+ * of postings, and the worksheet is six columns with three stages of totals. Two still to come: ageing buckets,
+ * and a ledger that needs an account chosen first.
  */
 export function AccountingWindow() {
   const { t } = useI18n();
@@ -38,13 +40,14 @@ export function AccountingWindow() {
   const canLabaRugi = usePermission(ACCOUNTING_PERMISSIONS.labaRugi);
   const canNeracaSaldo = usePermission(ACCOUNTING_PERMISSIONS.neracaSaldo);
   const canCashFlow = usePermission(ACCOUNTING_PERMISSIONS.cashFlow);
+  const canNeracaLajur = usePermission(ACCOUNTING_PERMISSIONS.neracaLajur);
 
   // Synthetic data would mean inventing a balance sheet, and an invented balance sheet is exactly the thing that
   // ends up in a screenshot. The window says so instead, the same as the tariff book.
   if (!isLiveApi()) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.liveOnly')} />;
   }
-  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow) {
+  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow && !canNeracaLajur) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.forbidden')} />;
   }
 
@@ -53,6 +56,7 @@ export function AccountingWindow() {
   if (canLabaRugi) allowed.push('labaRugi');
   if (canNeracaSaldo) allowed.push('neracaSaldo');
   if (canCashFlow) allowed.push('cashFlow');
+  if (canNeracaLajur) allowed.push('neracaLajur');
   const current = allowed.includes(report) ? report : allowed[0];
 
   return (
@@ -102,6 +106,7 @@ export function AccountingWindow() {
       {current === 'labaRugi' && <LabaRugi {...period} />}
       {current === 'neracaSaldo' && <NeracaSaldo {...period} />}
       {current === 'cashFlow' && <CashFlow {...period} />}
+      {current === 'neracaLajur' && <NeracaLajur {...period} />}
     </div>
   );
 }
@@ -310,6 +315,174 @@ function BarisNeracaSaldo({
  */
 function indent(depth: number): number {
   return Math.max(0, depth - 1) * 16;
+}
+
+function NeracaLajur({ year, month }: { year: number; month: number }) {
+  const { t, locale } = useI18n();
+  const state = useResource(['accounting', 'neraca-lajur', year, month], () =>
+    getWorksheet(year, month),
+  );
+
+  if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
+  if (state.error || !state.data) {
+    return <ErrorState title={t('accounting.neracaLajur.title')} message={t('accounting.failed')} />;
+  }
+
+  const d = state.data.data;
+
+  // Which side the balancing figure sits on is the accounting, and the sign of laba_rugi says which word belongs
+  // on the row: negative is a loss. Reading it off the columns instead would mean deciding here what the books
+  // already decided.
+  const hasil =
+    d.laba_rugi < 0
+      ? t('accounting.neracaLajur.loss')
+      : d.laba_rugi > 0
+        ? t('accounting.neracaLajur.profit')
+        : t('accounting.neracaLajur.balancing');
+
+  return (
+    <div className="flex flex-col gap-16 overflow-auto">
+      <table className="type-body w-full border-collapse">
+        <thead>
+          <tr className="border-b border-line">
+            <th className="py-8 pr-8 text-left font-medium" rowSpan={2}>
+              {t('accounting.col.code')}
+            </th>
+            <th className="py-8 pr-8 text-left font-medium" rowSpan={2}>
+              {t('accounting.col.name')}
+            </th>
+            <th className="py-8 pr-8 text-center font-medium" colSpan={2}>
+              {t('accounting.neracaSaldo.title')}
+            </th>
+            <th className="py-8 pr-8 text-center font-medium" colSpan={2}>
+              {t('accounting.labaRugi.title')}
+            </th>
+            <th className="py-8 text-center font-medium" colSpan={2}>
+              {t('accounting.neraca.title')}
+            </th>
+          </tr>
+          <tr className="border-b border-line text-right">
+            {['ns', 'lr', 'ner'].map((g) => (
+              <Fragment key={g}>
+                <th className="py-8 pr-8 font-medium">{t('accounting.col.debit')}</th>
+                <th className="py-8 pr-8 font-medium">{t('accounting.col.credit')}</th>
+              </Fragment>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {d.rows.map((row) => (
+            <tr key={row.code} className="border-b border-line">
+              <td className="py-4 pr-8 align-top text-ink-muted tabular-nums">{row.code}</td>
+              <td
+                className={`py-4 pr-8 align-top ${row.turunan ? 'font-medium text-ink' : 'text-ink'}`}
+              >
+                {row.name}
+              </td>
+              <Angka value={row.ns_debit} locale={locale} />
+              <Angka value={row.ns_credit} locale={locale} />
+              <Angka value={row.lr_debit} locale={locale} />
+              <Angka value={row.lr_credit} locale={locale} />
+              <Angka value={row.ner_debit} locale={locale} />
+              <Angka value={row.ner_credit} locale={locale} last />
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          {/* Three stages, not three opinions: totals, then the balancing figure added, then the bridge taken off. */}
+          <BarisTotal label={t('accounting.total')} totals={d.totals} locale={locale} bold />
+          <tr className="border-b border-line">
+            <td />
+            <td className="py-4 pr-8 text-ink-secondary">{hasil}</td>
+            <Angka value={0} locale={locale} blank />
+            <Angka value={0} locale={locale} blank />
+            <Angka value={d.penyeimbang.lr_debit} locale={locale} />
+            <Angka value={d.penyeimbang.lr_credit} locale={locale} />
+            <Angka value={d.penyeimbang.ner_debit} locale={locale} />
+            <Angka value={d.penyeimbang.ner_credit} locale={locale} last />
+          </tr>
+          <BarisTotal
+            label={t('accounting.neracaLajur.afterBalancing')}
+            totals={d.totals_akhir}
+            locale={locale}
+            bold
+          />
+          <tr className="border-b border-line">
+            <td />
+            <td className="py-4 pr-8 text-ink-secondary">{t('accounting.neracaLajur.bridge')}</td>
+            {/* One figure per column pair: the same amount comes off both the debit and the credit side. */}
+            <td className="py-4 pr-8 text-right align-top tabular-nums text-ink-muted" colSpan={2}>
+              {money(d.jembatan.ns, locale)}
+            </td>
+            <td className="py-4 pr-8 text-right align-top tabular-nums text-ink-muted" colSpan={2}>
+              {money(d.jembatan.lr, locale)}
+            </td>
+            <td className="py-4 text-right align-top tabular-nums text-ink-muted" colSpan={2}>
+              {money(d.jembatan.ner, locale)}
+            </td>
+          </tr>
+          <BarisTotal
+            label={t('accounting.neracaLajur.financeConvention')}
+            totals={d.totals_konvensi}
+            locale={locale}
+            bold
+          />
+        </tfoot>
+      </table>
+
+      <p className="type-caption m-0 text-ink-muted">{t('accounting.neracaLajur.bridgeNote')}</p>
+    </div>
+  );
+}
+
+function BarisTotal({
+  label,
+  totals,
+  locale,
+  bold,
+}: {
+  label: string;
+  totals: WorksheetTotals;
+  locale: string;
+  bold?: boolean;
+}) {
+  const weight = bold ? 'font-medium text-ink' : 'text-ink-secondary';
+  return (
+    <tr className="border-t border-line">
+      <td />
+      <td className={`py-8 pr-8 ${weight}`}>{label}</td>
+      <Angka value={totals.ns_debit} locale={locale} bold={bold} />
+      <Angka value={totals.ns_credit} locale={locale} bold={bold} />
+      <Angka value={totals.lr_debit} locale={locale} bold={bold} />
+      <Angka value={totals.lr_credit} locale={locale} bold={bold} />
+      <Angka value={totals.ner_debit} locale={locale} bold={bold} />
+      <Angka value={totals.ner_credit} locale={locale} bold last />
+    </tr>
+  );
+}
+
+function Angka({
+  value,
+  locale,
+  last,
+  bold,
+  blank,
+}: {
+  value: number;
+  locale: string;
+  last?: boolean;
+  bold?: boolean;
+  blank?: boolean;
+}) {
+  return (
+    <td
+      className={`py-4 ${last ? '' : 'pr-8'} text-right align-top tabular-nums ${
+        bold ? 'font-medium text-ink' : ''
+      }`}
+    >
+      {blank ? '' : money(value, locale)}
+    </td>
+  );
 }
 
 /** Postings shown at once. A month runs to well over a thousand, and a table that long is slow to render and

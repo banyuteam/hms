@@ -13,6 +13,7 @@ export const ACCOUNTING_PERMISSIONS = {
   labaRugi: 'accounting.laba_rugi.read',
   neracaSaldo: 'accounting.neraca_saldo.read',
   cashFlow: 'accounting.cash_flow.read',
+  neracaLajur: 'accounting.neraca_lajur.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -155,6 +156,65 @@ const cashFlowSchema = z.object({
 });
 export type CashFlow = z.infer<typeof cashFlowSchema>;
 
+/** One set of the worksheet's six columns: trial balance, income statement, balance sheet, each debit and credit. */
+const worksheetTotals = z.object({
+  ns_debit: z.number(),
+  ns_credit: z.number(),
+  lr_debit: z.number(),
+  lr_credit: z.number(),
+  ner_debit: z.number(),
+  ner_credit: z.number(),
+});
+export type WorksheetTotals = z.infer<typeof worksheetTotals>;
+
+const worksheetRow = worksheetTotals.extend({
+  code: z.string(),
+  name: z.string(),
+  type: z.string(),
+  // A derived row already contains its children's figures; summing a column that holds both counts them twice.
+  turunan: z.boolean(),
+});
+export type WorksheetRow = z.infer<typeof worksheetRow>;
+
+/**
+ * The worksheet (neraca lajur): every account across three column pairs, with three sets of totals that are not
+ * alternatives but stages. Verified against November 2026:
+ *
+ *   totals_akhir     = totals + penyeimbang
+ *   totals_konvensi  = totals_akhir − jembatan
+ *
+ * `penyeimbang` is the balancing figure. Which side it falls on is accounting, not layout: when expenses exceed
+ * revenue the income columns are short on the credit side, so the figure goes there and the matching amount goes
+ * to the debit side of the balance columns. `laba_rugi` carries the sign — negative is a loss.
+ *
+ * `jembatan` bridges to the Finance department's own convention. They write contra accounts as negative numbers;
+ * this system stores them as positive amounts on the opposite side. Both totals are correct about different
+ * things: `totals_akhir` matches the ledger, `totals_konvensi` matches their workbook. Showing only one of them
+ * is how someone ends up comparing the wrong figure against LAP KEU and reporting a discrepancy that is not one.
+ */
+const worksheetSchema = z.object({
+  periode: period,
+  data: z.object({
+    rows: z.array(worksheetRow),
+    totals: worksheetTotals,
+    penyeimbang: z.object({
+      lr_debit: z.number(),
+      lr_credit: z.number(),
+      ner_debit: z.number(),
+      ner_credit: z.number(),
+    }),
+    totals_akhir: worksheetTotals,
+    // One amount per column pair, not a debit and a credit: the same figure comes off both sides.
+    jembatan: z.object({ ns: z.number(), lr: z.number(), ner: z.number() }),
+    totals_konvensi: worksheetTotals,
+    laba_rugi: z.number(),
+    laba_tahun_lalu: z.number(),
+    year: z.number(),
+    month: z.number(),
+  }),
+});
+export type Worksheet = z.infer<typeof worksheetSchema>;
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
@@ -175,4 +235,8 @@ export async function getTrialBalance(year: number, month: number): Promise<Tria
 
 export async function getCashFlow(year: number, month: number): Promise<CashFlow> {
   return parse(cashFlowSchema, await liveGet('/accounting/cash-flow', { year, month }));
+}
+
+export async function getWorksheet(year: number, month: number): Promise<Worksheet> {
+  return parse(worksheetSchema, await liveGet('/accounting/neraca-lajur', { year, month }));
 }
