@@ -17,6 +17,7 @@ export const ACCOUNTING_PERMISSIONS = {
   bukuBesar: 'accounting.buku_besar.read',
   akun: 'accounting.akun.read',
   billing: 'accounting.billing.read',
+  banding: 'accounting.banding_billing.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -403,4 +404,108 @@ export async function getBillingList(query: BillingQuery): Promise<BillingList> 
 
 export async function getBillingFilters(): Promise<BillingFilters> {
   return parse(billingFiltersSchema, await liveGet('/accounting/billing/pilihan'));
+}
+
+/**
+ * Banding Billing: the hospital's tariff beside the revenue the ledger recognises, for a whole year.
+ *
+ * The most misreadable numbers in the module. The year's difference sits around Rp 17 miliar, and anyone
+ * seeing it without context reads it as money lost. It is not: tariff is the hospital's price, revenue is
+ * what the ledger recognises, and for BPJS patients that is the INA-CBG package value, lower by design. The
+ * window must print that explanation wherever it prints the difference (ADR-SVC-014 Decision 14).
+ *
+ * `rasio` null means revenue was zero — a division that cannot be done, not a ratio of zero. Months empty on
+ * both sides are absent from the list entirely, so a null here is a month with tariff and no revenue, which
+ * is exactly what has to be visible.
+ */
+const bandingMonth = z.object({
+  periode: z.string(),
+  tahun: z.number(),
+  bulan: z.number(),
+  nota: z.number(),
+  tarif_sen: z.number(),
+  pendapatan_sen: z.number(),
+  selisih_tarif_pendapatan_sen: z.number(),
+  rasio: z.number().nullable(),
+});
+export type BandingMonth = z.infer<typeof bandingMonth>;
+
+/** `klaim_sen` null means not one claim has come back that month — not zero paid. */
+const bandingClaim = z.object({
+  periode: z.string(),
+  klaim_sen: z.number().nullable(),
+  bayar_sen: z.number().nullable(),
+  kembali: z.number(),
+  nota: z.number(),
+  nota_kembali: z.number(),
+  belum: z.number(),
+});
+export type BandingClaim = z.infer<typeof bandingClaim>;
+
+/**
+ * One revenue account's tariff beside its recognised revenue.
+ *
+ * `terpetakan` false means the account has no counterpart in billing at all — its revenue came from a
+ * transaction that never produced a nota, such as someone buying medicine without becoming a patient. Its
+ * difference and ratio are null rather than zero, and the row must not be read as a shortfall.
+ */
+const bandingAccount = z.object({
+  kode: z.string(),
+  nama: z.string(),
+  tarif_sen: z.number(),
+  pendapatan_sen: z.number(),
+  selisih_tarif_pendapatan_sen: z.number().nullable(),
+  rasio: z.number().nullable(),
+  terpetakan: z.boolean(),
+});
+export type BandingAccount = z.infer<typeof bandingAccount>;
+
+const bandingSchema = z.object({
+  tahun: z.number(),
+  tahun_tersedia: z.array(z.number()),
+  catatan: z.string(),
+  rasio_acuan: z.number(),
+
+  ringkas: z.object({
+    tarif_semua_sen: z.number(),
+    pendapatan_semua_sen: z.number(),
+    tarif_bpjs_sen: z.number(),
+    pendapatan_bpjs_sen: z.number(),
+    tarif_lain_sen: z.number(),
+    pendapatan_lain_sen: z.number(),
+    // True while the non-BPJS side still comes from subtraction, and the ledger side of it holds accounts
+    // with no billing counterpart. Those two figures must not be shown as firm as the BPJS ones.
+    lain_dari_pengurangan: z.boolean(),
+    median_rasio_bpjs: z.number().nullable(),
+  }),
+
+  semua: z.array(bandingMonth),
+  bpjs: z.array(bandingMonth),
+  klaim: z.array(bandingClaim),
+
+  per_akun: z.object({
+    baris: z.array(bandingAccount),
+    belum_terpetakan_sen: z.number(),
+    belum_terpetakan: z.array(
+      z.object({ kd_pj: z.string(), nama_penjamin: z.string().nullable(), tarif_sen: z.number() }),
+    ),
+    tanpa_status_sen: z.number(),
+    tarif_pengurangan_sen: z.number(),
+    tarif_penjumlahan_sen: z.number(),
+    cocok: z.boolean(),
+  }),
+
+  // `per_jenis` must be shown wherever its total is: on a duplicate-printed nota the source rows are
+  // genuinely doubled, so the stored tariff is already inflated and the total alone overstates what is
+  // missing by about twice.
+  ditolak: z.object({
+    nota: z.number(),
+    tarif_sen: z.number(),
+    per_jenis: z.array(z.object({ jenis: z.string(), nota: z.number(), tarif_sen: z.number() })),
+  }),
+});
+export type Banding = z.infer<typeof bandingSchema>;
+
+export async function getBandingBilling(tahun: number): Promise<Banding> {
+  return parse(bandingSchema, await liveGet('/accounting/banding-billing', { tahun }));
 }

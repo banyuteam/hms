@@ -42,6 +42,7 @@ import {
   Receipt,
   Route,
   Scissors,
+  Scale,
   Search,
   ShieldCheck,
   Stethoscope,
@@ -94,6 +95,8 @@ const ICONS = {
   listChecks: ListChecks,
   phone: Phone,
   route: Route,
+  /* Banding Billing: two sides weighed against each other, the accounting page's own icon. */
+  scale: Scale,
   scissors: Scissors,
   stethoscope: Stethoscope,
   syringe: Syringe,

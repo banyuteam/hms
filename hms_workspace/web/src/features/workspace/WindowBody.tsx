@@ -6,6 +6,7 @@ import { ViewerWindow } from '@/features/emr/windows/ViewerWindow';
 import { AccessWindow } from '@/features/iam/AccessWindow';
 import { TariffWindow } from '@/features/tariffs/TariffWindow';
 import { AccountingWindow } from '@/features/accounting/AccountingWindow';
+import { BandingBillingWindow } from '@/features/accounting/BandingBillingWindow';
 import { BillingWindow } from '@/features/accounting/BillingWindow';
 import { ChartOfAccountsWindow } from '@/features/accounting/ChartOfAccountsWindow';
 import { WindowOpenerProvider, type WindowState } from '@/state/home';
@@ -50,5 +51,7 @@ function Content({ win }: { win: WindowState }) {
       return <ChartOfAccountsWindow key={win.id} />;
     case 'accounting-billing':
       return <BillingWindow key={win.id} />;
+    case 'accounting-banding':
+      return <BandingBillingWindow key={win.id} />;
   }
 }

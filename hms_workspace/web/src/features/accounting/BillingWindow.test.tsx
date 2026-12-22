@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/AppProviders';
 import { resourceCache } from '@/lib/resource';
 import { demoUser } from '@/state/auth';
-import { BillingWindow, rupiahFromSen } from './BillingWindow';
+import { BillingWindow } from './BillingWindow';
+import { rupiahFromSen } from './money';
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 

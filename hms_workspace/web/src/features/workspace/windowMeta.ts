@@ -20,6 +20,7 @@ export const WINDOW_META: Record<WindowKind, { titleKey: string; icon: IconName 
   accounting: { titleKey: 'accounting.title', icon: 'receipt' },
   'accounting-chart': { titleKey: 'chart.title', icon: 'book' },
   'accounting-billing': { titleKey: 'billingReg.title', icon: 'receipt' },
+  'accounting-banding': { titleKey: 'banding.title', icon: 'scale' },
 };
 
 /** The four task windows on Home, in Alt+1…4 order. Viewers are not on Home. */

@@ -3,6 +3,7 @@ import { isLiveApi } from '@/api/liveApi';
 import { formStyles } from '@/components/formStyles';
 import { ErrorState, LoadingState } from '@/components/QueryState';
 import { useResource } from '@/lib/resource';
+import { rupiahFromSen } from './money';
 import { useI18n } from '@/locales/I18nProvider';
 import { usePermission } from '@/state/auth';
 import {
@@ -284,29 +285,6 @@ const TEMUAN = new Set(['nota_tercetak_ganda', 'subtotal_tak_cocok', 'kenari_inv
 function Sen({ value }: { value: number }) {
   const { locale } = useI18n();
   return <>{rupiahFromSen(value, locale)}</>;
-}
-
-/**
- * Formats an integer number of sen, without ever dividing by 100.
- *
- * The amounts cross every boundary as integer sen precisely so that nothing on the path can round them, and
- * `sen / 100` at the last step would hand that guarantee back to binary floating point. Splitting with `%`
- * keeps it: `abs - cents` is an exact multiple of 100, so its quotient is exact too.
- */
-export function rupiahFromSen(sen: number, locale: string): string {
-  const tag = locale === 'en' ? 'en-US' : 'id-ID';
-  const negative = sen < 0;
-  const abs = Math.abs(Math.trunc(sen));
-  const cents = abs % 100;
-  const whole = (abs - cents) / 100;
-
-  const decimal =
-    new Intl.NumberFormat(tag, { minimumFractionDigits: 1 })
-      .formatToParts(1.1)
-      .find((part) => part.type === 'decimal')?.value ?? ',';
-
-  const grouped = new Intl.NumberFormat(tag, { maximumFractionDigits: 0 }).format(whole);
-  return `${negative ? '-' : ''}${grouped}${decimal}${String(cents).padStart(2, '0')}`;
 }
 
 const pagingButton =
