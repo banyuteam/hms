@@ -18,6 +18,9 @@ export const WORKFLOWS = {
   tariffs: 'tariffs',
   accounting: 'accounting',
   accounts: 'accounting-chart',
+  // Not `billing`: that slug is already the per-encounter billing viewer in the EMR. This is the register
+  // across every encounter, which is a different window with a different permission.
+  'billing-register': 'accounting-billing',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;

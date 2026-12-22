@@ -16,6 +16,7 @@ export const ACCOUNTING_PERMISSIONS = {
   neracaLajur: 'accounting.neraca_lajur.read',
   bukuBesar: 'accounting.buku_besar.read',
   akun: 'accounting.akun.read',
+  billing: 'accounting.billing.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -293,7 +294,7 @@ export type ChartOfAccounts = z.infer<typeof chartOfAccountsSchema>;
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
-    if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
+  if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
   return parsed.data;
 }
 
@@ -329,4 +330,77 @@ export async function getLedger(year: number, month: number, accountId: number):
 }
 export async function getChartOfAccounts(): Promise<ChartOfAccounts> {
   return parse(chartOfAccountsSchema, await liveGet('/accounting/akun'));
+}
+
+/**
+ * One billing nota in the register.
+ *
+ * Money is an integer number of SEN, not rupiah — the form it is stored in, carried across every boundary
+ * without a division anywhere on the way (ADR-SVC-014 Decision 13). Divide only when formatting, and see
+ * `rupiahFromSen` for why even that is done without `sen / 100`.
+ *
+ * `klaim_sen` and `bayar_sen` null mean NOT ONE CLAIM HAS COME BACK — not zero. 19,9% of 2026 BPJS notas are
+ * in that state. A zero printed there says BPJS paid nothing on a claim that is still running, so the cell
+ * must show a dash.
+ *
+ * `tarif_sen` is the hospital's tariff, which is neither revenue nor claim: for BPJS patients it measured 1,55x
+ * the claim value the ledger recognises over Jan-Nov 2026. The gap is hospital tariff against INA-CBG package.
+ * It is not a shortfall, and no label here may call it one.
+ */
+const billingNota = z.object({
+  id: z.number(),
+  periode: z.string(),
+  no_rawat: z.string(),
+  no_nota: z.string().nullable(),
+  tgl_nota: z.string().nullable(),
+  penjamin: z.object({ kode: z.string().nullable(), nama: z.string().nullable() }),
+  jenis: z.string().nullable(),
+  tarif_sen: z.number(),
+  klaim_sen: z.number().nullable(),
+  bayar_sen: z.number().nullable(),
+  sep_jumlah: z.number(),
+  penjaga_lolos: z.boolean(),
+  temuan: z.array(z.string()),
+});
+export type BillingNota = z.infer<typeof billingNota>;
+
+/**
+ * One page of the register. `jumlah` and `total_tarif_sen` both cover the whole filtered set, not the page.
+ *
+ * `total_tarif_sen` is null whenever rejected notas are in the filter: a duplicate-printed nota carries its
+ * tariff twice because the source rows are genuinely doubled (November 2026: 10 notas, Rp 117.755.172). The
+ * cell shows a dash — an overstated total is worse than no total.
+ */
+const billingListSchema = z.object({
+  jumlah: z.number(),
+  halaman: z.number(),
+  per_halaman: z.number(),
+  total_tarif_sen: z.number().nullable(),
+  baris: z.array(billingNota),
+});
+export type BillingList = z.infer<typeof billingListSchema>;
+
+const billingFiltersSchema = z.object({
+  periode: z.array(z.string()),
+  penjamin: z.array(z.object({ kode: z.string(), nama: z.string() })),
+});
+export type BillingFilters = z.infer<typeof billingFiltersSchema>;
+
+/** Which notas the register shows. `lolos` is the guarded set and the default; see the window for why. */
+export type BillingGuard = 'lolos' | 'ditolak' | 'semua';
+
+export interface BillingQuery {
+  halaman: number;
+  lolos: BillingGuard;
+  periode?: string;
+  kd_pj?: string;
+  q?: string;
+}
+
+export async function getBillingList(query: BillingQuery): Promise<BillingList> {
+  return parse(billingListSchema, await liveGet('/accounting/billing', { ...query }));
+}
+
+export async function getBillingFilters(): Promise<BillingFilters> {
+  return parse(billingFiltersSchema, await liveGet('/accounting/billing/pilihan'));
 }

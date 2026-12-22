@@ -36,7 +36,8 @@ export type WindowKind =
   | 'iam-admin'
   | 'tariffs'
   | 'accounting'
-  | 'accounting-chart';
+  | 'accounting-chart'
+  | 'accounting-billing';
 export type WindowMode = 'floating' | 'tiled' | 'maximized' | 'minimized';
 export type RestoreMode = 'floating' | 'tiled';
 
@@ -110,6 +111,7 @@ const DEFAULT_SIZE: Partial<Record<WindowKind, { w: number; h: number }>> = {
   tariffs: { w: 1120, h: 720 },
   accounting: { w: 1120, h: 720 },
   'accounting-chart': { w: 1120, h: 720 },
+  'accounting-billing': { w: 1280, h: 760 },
 };
 
 export const initialHomeState: HomeState = {

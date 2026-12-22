@@ -11,7 +11,7 @@ With top-level routes:
 
 - `/` : Home
 - `/login` : sign-in (demo accounts, or the Khanza login with live data)
-- `/{workflow}` : a workflow window (`profile`, `records`, `encounter`, `diagnostics`, `lab`, `radiology`, `billing`, `prescription`, `access`, `tariffs`) — kind only, never an identifier
+- `/{workflow}` : a workflow window (`profile`, `records`, `encounter`, `diagnostics`, `lab`, `radiology`, `billing`, `prescription`, `access`, `tariffs`, `accounting`, `accounts`, `billing-register`) — kind only, never an identifier. `billing` is the per-encounter billing viewer in the EMR; `billing-register` is the accounting register across every encounter.
 
 This project (`hms_workspace/web`) is the existing Banyumanik 2 workspace (EMR remodel on the stack in §2), connected to the v4 `hms_services`. This workspace is self-contained: do not reference, link to or depend on projects outside `hms`. See `README.md` and `docs/adr/0001-replatform-react18-tailwind3.md`. Workspace-level rules (`../CLAUDE.md`, root `CLAUDE.md`) also apply.
 

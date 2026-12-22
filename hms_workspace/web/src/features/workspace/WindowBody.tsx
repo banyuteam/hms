@@ -6,6 +6,7 @@ import { ViewerWindow } from '@/features/emr/windows/ViewerWindow';
 import { AccessWindow } from '@/features/iam/AccessWindow';
 import { TariffWindow } from '@/features/tariffs/TariffWindow';
 import { AccountingWindow } from '@/features/accounting/AccountingWindow';
+import { BillingWindow } from '@/features/accounting/BillingWindow';
 import { ChartOfAccountsWindow } from '@/features/accounting/ChartOfAccountsWindow';
 import { WindowOpenerProvider, type WindowState } from '@/state/home';
 import { WindowIdProvider } from './windowGuard';
@@ -47,5 +48,7 @@ function Content({ win }: { win: WindowState }) {
       return <AccountingWindow key={win.id} />;
     case 'accounting-chart':
       return <ChartOfAccountsWindow key={win.id} />;
+    case 'accounting-billing':
+      return <BillingWindow key={win.id} />;
   }
 }
