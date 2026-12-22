@@ -12,6 +12,7 @@ export const ACCOUNTING_PERMISSIONS = {
   neraca: 'accounting.neraca.read',
   labaRugi: 'accounting.laba_rugi.read',
   neracaSaldo: 'accounting.neraca_saldo.read',
+  cashFlow: 'accounting.cash_flow.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -111,6 +112,49 @@ const trialBalanceSchema = z.object({
 });
 export type TrialBalance = z.infer<typeof trialBalanceSchema>;
 
+/**
+ * One posting as the ledger holds it. Debit and credit are kept as the two columns they are rather than folded
+ * into a single signed amount: a cash receipt is a debit to a cash account, a payment is a credit, and collapsing
+ * them would make the screen guess which it was looking at.
+ *
+ * Everything but the amounts can be absent — hms_services sends null rather than inventing a blank string.
+ */
+const journalLine = z.object({
+  id: z.number(),
+  tanggal: z.string().nullable(),
+  no_jurnal: z.string().nullable(),
+  jenis: z.string().nullable(),
+  keterangan: z.string().nullable(),
+  kode_pembantu: z.string().nullable(),
+  debit: z.number(),
+  kredit: z.number(),
+});
+export type JournalLine = z.infer<typeof journalLine>;
+
+/**
+ * Cash flow for a month: every posting that touched a cash or bank account, in two lists.
+ *
+ * Transfers between the hospital's own accounts are left out by the accounting application — moving money from
+ * the cash box to a bank account is not cash entering or leaving, and counting it would answer "how much came in
+ * this month" too high on both sides.
+ *
+ * The lists are long: November 2026 is 1.077 receipts and 491 payments. The totals below are the accounting
+ * application's own, and the screen must report those rather than adding up whatever rows it happens to show.
+ */
+const cashFlowSchema = z.object({
+  periode: period,
+  penerimaan: z.array(journalLine),
+  pengeluaran: z.array(journalLine),
+  total: z.object({
+    penerimaan: z.number(),
+    pengeluaran: z.number(),
+    net: z.number(),
+  }),
+  saldo_awal: z.number(),
+  saldo_akhir: z.number(),
+});
+export type CashFlow = z.infer<typeof cashFlowSchema>;
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
@@ -127,4 +171,8 @@ export async function getIncomeStatement(year: number, month: number): Promise<I
 
 export async function getTrialBalance(year: number, month: number): Promise<TrialBalance> {
   return parse(trialBalanceSchema, await liveGet('/accounting/neraca-saldo', { year, month }));
+}
+
+export async function getCashFlow(year: number, month: number): Promise<CashFlow> {
+  return parse(cashFlowSchema, await liveGet('/accounting/cash-flow', { year, month }));
 }

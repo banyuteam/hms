@@ -8,23 +8,25 @@ import { usePermission } from '@/state/auth';
 import {
   ACCOUNTING_PERMISSIONS,
   getBalanceSheet,
+  getCashFlow,
   getIncomeStatement,
   getTrialBalance,
   type AccountingGroup,
   type AccountingLine,
+  type JournalLine,
   type TrialBalanceRow,
 } from './accountingApi';
 
-type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo';
+type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow';
 
 /**
  * "Keuangan" window (`/accounting`): the financial statements of the accounting application, read through
  * hms_services (ADR-SVC-014). Read-only, and holds no patient data.
  *
- * Three reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
- * total — and the trial balance is a flat table with its own two flags. The four still to come each have a shape
- * of their own: a six-column worksheet, journal lines, ageing buckets, and a ledger that needs an account chosen
- * first.
+ * Four reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
+ * total — the trial balance is a flat table with its own two flags, and the cash flow statement is two long
+ * lists of postings. The three still to come each have a shape of their own: a six-column worksheet, ageing
+ * buckets, and a ledger that needs an account chosen first.
  */
 export function AccountingWindow() {
   const { t } = useI18n();
@@ -35,13 +37,14 @@ export function AccountingWindow() {
   const canNeraca = usePermission(ACCOUNTING_PERMISSIONS.neraca);
   const canLabaRugi = usePermission(ACCOUNTING_PERMISSIONS.labaRugi);
   const canNeracaSaldo = usePermission(ACCOUNTING_PERMISSIONS.neracaSaldo);
+  const canCashFlow = usePermission(ACCOUNTING_PERMISSIONS.cashFlow);
 
   // Synthetic data would mean inventing a balance sheet, and an invented balance sheet is exactly the thing that
   // ends up in a screenshot. The window says so instead, the same as the tariff book.
   if (!isLiveApi()) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.liveOnly')} />;
   }
-  if (!canNeraca && !canLabaRugi && !canNeracaSaldo) {
+  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.forbidden')} />;
   }
 
@@ -49,6 +52,7 @@ export function AccountingWindow() {
   if (canNeraca) allowed.push('neraca');
   if (canLabaRugi) allowed.push('labaRugi');
   if (canNeracaSaldo) allowed.push('neracaSaldo');
+  if (canCashFlow) allowed.push('cashFlow');
   const current = allowed.includes(report) ? report : allowed[0];
 
   return (
@@ -97,6 +101,7 @@ export function AccountingWindow() {
       {current === 'neraca' && <Neraca {...period} />}
       {current === 'labaRugi' && <LabaRugi {...period} />}
       {current === 'neracaSaldo' && <NeracaSaldo {...period} />}
+      {current === 'cashFlow' && <CashFlow {...period} />}
     </div>
   );
 }
@@ -306,6 +311,168 @@ function BarisNeracaSaldo({
 function indent(depth: number): number {
   return Math.max(0, depth - 1) * 16;
 }
+
+/** Postings shown at once. A month runs to well over a thousand, and a table that long is slow to render and
+ *  impossible to read; the page size keeps both in hand without pulling in a virtualiser. */
+const PER_PAGE = 100;
+
+type Sisi = 'penerimaan' | 'pengeluaran';
+
+function CashFlow({ year, month }: { year: number; month: number }) {
+  const { t, locale } = useI18n();
+  const [sisi, setSisi] = useState<Sisi>('penerimaan');
+  const sisiId = useId();
+  const state = useResource(['accounting', 'cash-flow', year, month], () => getCashFlow(year, month));
+
+  if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
+  if (state.error || !state.data) {
+    return <ErrorState title={t('accounting.cashFlow.title')} message={t('accounting.failed')} />;
+  }
+
+  const d = state.data;
+  const baris = sisi === 'penerimaan' ? d.penerimaan : d.pengeluaran;
+
+  return (
+    <div className="flex flex-col gap-16 overflow-auto">
+      {/*
+        Every figure here is the accounting application's own. None of them is added up from the rows on screen:
+        only a hundred of those are rendered at a time, so a total computed here would quietly be the total of
+        one page.
+      */}
+      <dl className="type-body m-0 grid grid-cols-[1fr_auto] gap-x-16 gap-y-8">
+        <dt className="m-0 text-ink-secondary">{t('accounting.cashFlow.opening')}</dt>
+        <dd className="m-0 text-right tabular-nums">{money(d.saldo_awal, locale)}</dd>
+        <dt className="m-0 text-ink-secondary">{t('accounting.cashFlow.in')}</dt>
+        <dd className="m-0 text-right tabular-nums">{money(d.total.penerimaan, locale)}</dd>
+        <dt className="m-0 text-ink-secondary">{t('accounting.cashFlow.out')}</dt>
+        <dd className="m-0 text-right tabular-nums">{money(d.total.pengeluaran, locale)}</dd>
+        <dt className="m-0 text-ink-secondary">{t('accounting.cashFlow.net')}</dt>
+        <dd className="m-0 text-right tabular-nums">{money(d.total.net, locale)}</dd>
+        <dt className="m-0 font-medium text-ink">{t('accounting.cashFlow.closing')}</dt>
+        <dd className="m-0 text-right font-medium tabular-nums">{money(d.saldo_akhir, locale)}</dd>
+      </dl>
+
+      {/*
+        Transfers between the hospital's own accounts are not here, and someone reconciling a bank statement will
+        look for them. Said once, on the screen, rather than left for them to work out.
+      */}
+      <p className="type-caption m-0 text-ink-muted">{t('accounting.cashFlow.transfersNote')}</p>
+
+      <div className={`${formStyles.field} max-w-[280px]`}>
+        <label htmlFor={sisiId}>{t('accounting.cashFlow.side')}</label>
+        <select
+          id={sisiId}
+          className={formStyles.input}
+          value={sisi}
+          onChange={(e) => setSisi(e.target.value === 'pengeluaran' ? 'pengeluaran' : 'penerimaan')}
+        >
+          <option value="penerimaan">
+            {`${t('accounting.cashFlow.in')} (${d.penerimaan.length})`}
+          </option>
+          <option value="pengeluaran">
+            {`${t('accounting.cashFlow.out')} (${d.pengeluaran.length})`}
+          </option>
+        </select>
+      </div>
+
+      {/* Remounting on the side resets the page: switching lists and landing on page 7 of the other one is a
+          small confusion that costs nothing to avoid. */}
+      <DaftarJurnal key={sisi} rows={baris} locale={locale} />
+    </div>
+  );
+}
+
+function DaftarJurnal({
+  rows,
+  locale,
+}: {
+  rows: JournalLine[];
+  locale: string;
+}) {
+  const { t } = useI18n();
+  const [page, setPage] = useState(0);
+
+  if (rows.length === 0) {
+    return <p className="type-body m-0 text-ink-muted">{t('accounting.cashFlow.noLines')}</p>;
+  }
+
+  const pages = Math.ceil(rows.length / PER_PAGE);
+  const current = Math.min(page, pages - 1);
+  const from = current * PER_PAGE;
+  const shown = rows.slice(from, from + PER_PAGE);
+
+  return (
+    <div className="flex flex-col gap-8">
+      <table className="type-body w-full border-collapse">
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.date')}</th>
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.journal')}</th>
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.kind')}</th>
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.note')}</th>
+            <th className="py-8 pr-8 text-right font-medium">{t('accounting.col.debit')}</th>
+            <th className="py-8 text-right font-medium">{t('accounting.col.credit')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((row) => (
+            <tr key={row.id} className="border-b border-line">
+              <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">{row.tanggal ?? ''}</td>
+              <td className="py-4 pr-8 align-top whitespace-nowrap text-ink-muted">
+                {row.no_jurnal ?? ''}
+              </td>
+              <td className="py-4 pr-8 align-top text-ink-muted">{row.jenis ?? ''}</td>
+              <td className="py-4 pr-8 align-top">
+                {row.keterangan ?? ''}
+                {/* The subsidiary code is what ties a posting to a payer or supplier ledger; it is often absent,
+                    and shown beside the note rather than in a column of its own that would mostly be empty. */}
+                {row.kode_pembantu && (
+                  <span className="ml-8 text-ink-muted">{row.kode_pembantu}</span>
+                )}
+              </td>
+              <td className="py-4 pr-8 text-right align-top tabular-nums">{money(row.debit, locale)}</td>
+              <td className="py-4 text-right align-top tabular-nums">{money(row.kredit, locale)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-8">
+          <span className="type-caption text-ink-muted">
+            {t('accounting.paging.range', {
+              from: String(from + 1),
+              to: String(from + shown.length),
+              total: String(rows.length),
+            })}
+          </span>
+          <span className="flex gap-8">
+            <button
+              type="button"
+              className={pagingButton}
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              {t('accounting.paging.previous')}
+            </button>
+            <button
+              type="button"
+              className={pagingButton}
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              {t('accounting.paging.next')}
+            </button>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const pagingButton =
+  'type-body cursor-pointer rounded-sm border border-line bg-transparent px-12 py-4 text-ink-secondary ' +
+  'hover:bg-hover disabled:cursor-default disabled:text-ink-disabled disabled:hover:bg-transparent';
 
 function Group({
   title,

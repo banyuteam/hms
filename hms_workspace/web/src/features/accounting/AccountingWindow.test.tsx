@@ -76,6 +76,37 @@ const trialBalance = {
   },
 };
 
+/**
+ * A cash flow month long enough to page: 150 receipts and 3 payments. The totals deliberately do NOT equal the
+ * sum of the rows, so a screen that adds up what it is showing fails instead of looking plausible.
+ */
+const cashFlow = {
+  periode: { tahun: 2026, bulan: 11 },
+  penerimaan: Array.from({ length: 150 }, (_, i) => ({
+    id: 1000 + i,
+    tanggal: '2026-11-02',
+    no_jurnal: `JNL-2026-${String(i).padStart(6, '0')}`,
+    jenis: 'kas',
+    keterangan: `Penerimaan ${i}`,
+    kode_pembantu: i === 0 ? 'PB-001' : null,
+    debit: 10,
+    kredit: 0,
+  })),
+  pengeluaran: Array.from({ length: 3 }, (_, i) => ({
+    id: 2000 + i,
+    tanggal: '2026-11-03',
+    no_jurnal: `JNL-2026-9${String(i).padStart(5, '0')}`,
+    jenis: 'bank',
+    keterangan: `Pengeluaran ${i}`,
+    kode_pembantu: null,
+    debit: 0,
+    kredit: 5,
+  })),
+  total: { penerimaan: 7777, pengeluaran: 888, net: 6889 },
+  saldo_awal: 100,
+  saldo_akhir: 6989,
+};
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const urls = () => fetchMock.mock.calls.map((c) => String(c[0]));
 
@@ -136,8 +167,10 @@ describe('AccountingWindow (financial reports)', () => {
     // may not read is not fetched and then hidden — it is never asked for.
     expect(screen.queryByRole('tab', { name: 'Income statement' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Trial balance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Cash flow' })).not.toBeInTheDocument();
     expect(urls().some((u) => u.includes('laba-rugi'))).toBe(false);
     expect(urls().some((u) => u.includes('neraca-saldo'))).toBe(false);
+    expect(urls().some((u) => u.includes('cash-flow'))).toBe(false);
   });
 
   it('switches between the two reports, asking for each in turn', async () => {
@@ -192,6 +225,45 @@ describe('AccountingWindow (financial reports)', () => {
     await screen.findAllByText('Kas Bendahara');
     expect(screen.queryByText(/Debit and credit do not match/)).not.toBeInTheDocument();
     unmount();
+  });
+
+  it('reports the cash flow totals the accounting application sent, not the page it is showing', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(cashFlow));
+
+    show(['accounting.cash_flow.read']);
+
+    expect(await screen.findByText('Penerimaan 0')).toBeInTheDocument();
+    expect(urls()[0]).toContain('/api/v1/accounting/cash-flow');
+
+    // 150 receipts of 10 would sum to 1,500 if the screen added up what it holds, and to 1,000 if it added up the
+    // hundred rows it renders. Both are wrong: the month's figure is the one the books computed.
+    expect(screen.getByText('7,777.00')).toBeInTheDocument();
+    expect(screen.getByText('6,989.00')).toBeInTheDocument();
+    expect(screen.queryByText('1,500.00')).not.toBeInTheDocument();
+    expect(screen.queryByText('1,000.00')).not.toBeInTheDocument();
+  });
+
+  it('pages a long list and starts the other side at its first page', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(cashFlow));
+
+    show(['accounting.cash_flow.read']);
+    await screen.findByText('Penerimaan 0');
+
+    // A hundred rows at a time: the hundred-and-first is on the next page, not in the DOM.
+    expect(screen.getByText('Penerimaan 99')).toBeInTheDocument();
+    expect(screen.queryByText('Penerimaan 100')).not.toBeInTheDocument();
+    expect(screen.getByText('1–100 of 150')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Penerimaan 100')).toBeInTheDocument();
+    expect(screen.queryByText('Penerimaan 99')).not.toBeInTheDocument();
+
+    // Switching to the short side must not land on a page that no longer exists.
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'pengeluaran');
+    expect(screen.getByText('Pengeluaran 0')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
   });
 
   it('asks for the period the person picked', async () => {
