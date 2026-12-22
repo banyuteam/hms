@@ -11,6 +11,7 @@ import { ApiError, liveGet } from '@/api/liveApi';
 export const ACCOUNTING_PERMISSIONS = {
   neraca: 'accounting.neraca.read',
   labaRugi: 'accounting.laba_rugi.read',
+  neracaSaldo: 'accounting.neraca_saldo.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -66,6 +67,50 @@ const incomeStatementSchema = z.object({
 });
 export type IncomeStatement = z.infer<typeof incomeStatementSchema>;
 
+/**
+ * One account on the trial balance. Two flags decide how a row may be read, and ignoring either produces a figure
+ * that looks right and is not.
+ *
+ * `subtotal_campuran` marks a group whose children run in both directions — revenue sitting under the same parent
+ * as expense. Adding those together gives a number with no meaning, so the accounting application refuses to: its
+ * own screen, PDF and Excel all print an em dash there. Zero would be a lie, because the amount does not exist.
+ *
+ * `subtotal_turunan` marks a group row whose figures ALREADY contain its children's. A column holding both group
+ * rows and their children counts everything twice.
+ */
+const trialBalanceRow = z.object({
+  account_id: z.number(),
+  code: z.string(),
+  name: z.string(),
+  type: z.string(),
+  normal_side: z.string().nullable(),
+  is_header: z.boolean(),
+  depth: z.number(),
+  parent_id: z.number().nullable(),
+  opening_balance: z.number(),
+  debit_amount: z.number(),
+  credit_amount: z.number(),
+  closing_balance: z.number(),
+  subtotal_turunan: z.boolean(),
+  subtotal_campuran: z.boolean(),
+});
+export type TrialBalanceRow = z.infer<typeof trialBalanceRow>;
+
+const trialBalanceSchema = z.object({
+  periode: period,
+  data: z.object({
+    rows: z.array(trialBalanceRow),
+    total_debit: z.number(),
+    total_credit: z.number(),
+    // Whether the two columns match is the accounting application's verdict, not one reached again here: two
+    // definitions of "balanced" drift, and the one that owns the books wins.
+    is_balanced: z.boolean(),
+    period_year: z.number(),
+    period_month: z.number(),
+  }),
+});
+export type TrialBalance = z.infer<typeof trialBalanceSchema>;
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
@@ -78,4 +123,8 @@ export async function getBalanceSheet(year: number, month: number): Promise<Bala
 
 export async function getIncomeStatement(year: number, month: number): Promise<IncomeStatement> {
   return parse(incomeStatementSchema, await liveGet('/accounting/laba-rugi', { year, month }));
+}
+
+export async function getTrialBalance(year: number, month: number): Promise<TrialBalance> {
+  return parse(trialBalanceSchema, await liveGet('/accounting/neraca-saldo', { year, month }));
 }

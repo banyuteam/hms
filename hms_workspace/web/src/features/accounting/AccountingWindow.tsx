@@ -9,19 +9,22 @@ import {
   ACCOUNTING_PERMISSIONS,
   getBalanceSheet,
   getIncomeStatement,
+  getTrialBalance,
   type AccountingGroup,
   type AccountingLine,
+  type TrialBalanceRow,
 } from './accountingApi';
 
-type ReportKey = 'neraca' | 'labaRugi';
+type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo';
 
 /**
  * "Keuangan" window (`/accounting`): the financial statements of the accounting application, read through
  * hms_services (ADR-SVC-014). Read-only, and holds no patient data.
  *
- * Two reports for now — the balance sheet and the income statement, which share one shape: groups of accounts with
- * a total. The other five have shapes of their own (a six-column worksheet, journal lines, ageing buckets) and
- * arrive with their own rendering.
+ * Three reports so far. The balance sheet and the income statement share one shape — groups of accounts with a
+ * total — and the trial balance is a flat table with its own two flags. The four still to come each have a shape
+ * of their own: a six-column worksheet, journal lines, ageing buckets, and a ledger that needs an account chosen
+ * first.
  */
 export function AccountingWindow() {
   const { t } = useI18n();
@@ -31,19 +34,21 @@ export function AccountingWindow() {
   const periodId = useId();
   const canNeraca = usePermission(ACCOUNTING_PERMISSIONS.neraca);
   const canLabaRugi = usePermission(ACCOUNTING_PERMISSIONS.labaRugi);
+  const canNeracaSaldo = usePermission(ACCOUNTING_PERMISSIONS.neracaSaldo);
 
   // Synthetic data would mean inventing a balance sheet, and an invented balance sheet is exactly the thing that
   // ends up in a screenshot. The window says so instead, the same as the tariff book.
   if (!isLiveApi()) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.liveOnly')} />;
   }
-  if (!canNeraca && !canLabaRugi) {
+  if (!canNeraca && !canLabaRugi && !canNeracaSaldo) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.forbidden')} />;
   }
 
   const allowed: ReportKey[] = [];
   if (canNeraca) allowed.push('neraca');
   if (canLabaRugi) allowed.push('labaRugi');
+  if (canNeracaSaldo) allowed.push('neracaSaldo');
   const current = allowed.includes(report) ? report : allowed[0];
 
   return (
@@ -88,10 +93,11 @@ export function AccountingWindow() {
           ))}
         </select>
       </div>
-  
-            {current === 'neraca' ? <Neraca {...period} /> : <LabaRugi {...period} />}
-    </div>
 
+      {current === 'neraca' && <Neraca {...period} />}
+      {current === 'labaRugi' && <LabaRugi {...period} />}
+      {current === 'neracaSaldo' && <NeracaSaldo {...period} />}
+    </div>
   );
 }
 
@@ -193,6 +199,114 @@ function LabaRugi({ year, month }: { year: number; month: number }) {
   );
 }
 
+function NeracaSaldo({ year, month }: { year: number; month: number }) {
+  const { t, locale } = useI18n();
+  const state = useResource(['accounting', 'neraca-saldo', year, month], () =>
+    getTrialBalance(year, month),
+  );
+
+  if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
+  if (state.error || !state.data) {
+    return <ErrorState title={t('accounting.neracaSaldo.title')} message={t('accounting.failed')} />;
+  }
+
+  const d = state.data.data;
+  const adaCampuran = d.rows.some((r) => r.subtotal_campuran);
+
+  return (
+    <div className="flex flex-col gap-16 overflow-auto">
+      <table className="type-body w-full border-collapse">
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.code')}</th>
+            <th className="py-8 pr-8 font-medium">{t('accounting.col.name')}</th>
+            <th className="py-8 pr-8 text-right font-medium">{t('accounting.col.opening')}</th>
+            <th className="py-8 pr-8 text-right font-medium">{t('accounting.col.debit')}</th>
+            <th className="py-8 pr-8 text-right font-medium">{t('accounting.col.credit')}</th>
+            <th className="py-8 text-right font-medium">{t('accounting.col.closing')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.rows.map((row) => (
+            <BarisNeracaSaldo
+              key={row.account_id}
+              row={row}
+              locale={locale}
+              dash={t('accounting.noAmount')}
+            />
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-line">
+            <td />
+            <td className="py-8 pr-8 font-medium text-ink">{t('accounting.total')}</td>
+            <td />
+            <td className="py-8 pr-8 text-right font-medium tabular-nums">
+              {money(d.total_debit, locale)}
+            </td>
+            <td className="py-8 pr-8 text-right font-medium tabular-nums">
+              {money(d.total_credit, locale)}
+            </td>
+            <td />
+          </tr>
+        </tfoot>
+      </table>
+
+      {!d.is_balanced && (
+        <p className="type-body m-0 text-status-warning-fg">
+          {t('accounting.neracaSaldo.notBalanced')}
+        </p>
+      )}
+
+      {adaCampuran && (
+        <p className="type-body m-0 text-ink-muted">{t('accounting.neracaSaldo.mixedNote')}</p>
+      )}
+    </div>
+  );
+}
+
+function BarisNeracaSaldo({
+  row,
+  locale,
+  dash,
+}: {
+  row: TrialBalanceRow;
+  locale: string;
+  dash: string;
+}) {
+  // A mixed subtotal has no lawful figure, so every amount cell shows an em dash. Not zero: zero reads as "nothing
+  // here" and invites someone to add the column up.
+  const nilai = (v: number) => (row.subtotal_campuran ? dash : money(v, locale));
+
+  // Group rows already contain their children's figures. Set apart so the eye does not sum a column that is
+  // already summed — the accounting application's own screens do the same.
+  const gaya = row.is_header || row.subtotal_turunan ? 'font-medium text-ink' : 'text-ink';
+
+  return (
+    <tr className="border-b border-line">
+      <td className="py-4 pr-8 align-top text-ink-muted tabular-nums">{row.code}</td>
+      <td className={`py-4 pr-8 align-top ${gaya}`} style={{ paddingLeft: `${indent(row.depth)}px` }}>
+        {row.name}
+      </td>
+      <td className="py-4 pr-8 text-right align-top tabular-nums">{nilai(row.opening_balance)}</td>
+      <td className="py-4 pr-8 text-right align-top tabular-nums">{nilai(row.debit_amount)}</td>
+      <td className="py-4 pr-8 text-right align-top tabular-nums">{nilai(row.credit_amount)}</td>
+      <td className="py-4 text-right align-top tabular-nums">{nilai(row.closing_balance)}</td>
+    </tr>
+  );
+}
+
+/**
+ * Indent for one row of the account tree.
+ *
+ * Clamped at zero because depth is not guaranteed: the accounting application currently reports 0 for every
+ * account on these reports, and `(depth - 1) * 16` on that turns into a negative padding that pulls the name out
+ * of its column.
+ */
+function indent(depth: number): number {
+  return Math.max(0, depth - 1) * 16;
+}
+
 function Group({
   title,
   group,
@@ -222,7 +336,7 @@ function Group({
             <tr key={row.kode} className="border-b border-line">
               <td className="py-4 pr-8 align-top text-ink-muted tabular-nums">{row.kode}</td>
               {/* depth comes from the account tree; the indent is the only thing it is used for here. */}
-              <td className="py-4 pr-8 align-top" style={{ paddingLeft: `${(row.depth - 1) * 16}px` }}>
+              <td className="py-4 pr-8 align-top" style={{ paddingLeft: `${indent(row.depth)}px` }}>
                 {row.nama}
               </td>
               <td className="py-4 text-right align-top tabular-nums">{money(row.nilai, locale)}</td>

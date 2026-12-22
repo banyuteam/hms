@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/AppProviders';
@@ -39,6 +39,40 @@ const incomeStatement = {
   total: {
     pendapatan: 900, hpp: 0, beban: 0, biaya_lain: 0, pajak: 0,
     laba_kotor: 900, laba_operasi: 900, laba_rugi: 900,
+  },
+};
+
+/**
+ * A trial balance with the three kinds of row that matter: an ordinary account, a group whose figures already
+ * contain its children's, and a group whose children run in both directions and therefore has no lawful subtotal.
+ * Synthetic throughout.
+ */
+const trialBalance = {
+  periode: { tahun: 2026, bulan: 11 },
+  data: {
+    rows: [
+      {
+        account_id: 1, code: '1.110', name: 'Kas Bendahara', type: 'asset', normal_side: 'debit',
+        is_header: false, depth: 2, parent_id: 9, opening_balance: 500, debit_amount: 700,
+        credit_amount: 200, closing_balance: 1000, subtotal_turunan: false, subtotal_campuran: false,
+      },
+      {
+        account_id: 9, code: '1.100', name: 'Aktiva Lancar', type: 'asset', normal_side: 'debit',
+        is_header: true, depth: 1, parent_id: null, opening_balance: 500, debit_amount: 700,
+        credit_amount: 200, closing_balance: 1000, subtotal_turunan: true, subtotal_campuran: false,
+      },
+      {
+        account_id: 7, code: '7.000', name: 'Pendapatan & Biaya Lain-Lain', type: 'revenue',
+        normal_side: null, is_header: true, depth: 1, parent_id: null, opening_balance: 0,
+        debit_amount: 0, credit_amount: 0, closing_balance: 0, subtotal_turunan: true,
+        subtotal_campuran: true,
+      },
+    ],
+    total_debit: 700,
+    total_credit: 200,
+    is_balanced: false,
+    period_year: 2026,
+    period_month: 11,
   },
 };
 
@@ -98,9 +132,12 @@ describe('AccountingWindow (financial reports)', () => {
     show(['accounting.neraca.read']);
 
     await screen.findByText('Kas Bendahara');
-    // One permission, one report: no tab for the income statement, and nothing asked for it.
+    // One permission, one report: no tab for the others, and nothing asked for them either. A report the session
+    // may not read is not fetched and then hidden — it is never asked for.
     expect(screen.queryByRole('tab', { name: 'Income statement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Trial balance' })).not.toBeInTheDocument();
     expect(urls().some((u) => u.includes('laba-rugi'))).toBe(false);
+    expect(urls().some((u) => u.includes('neraca-saldo'))).toBe(false);
   });
 
   it('switches between the two reports, asking for each in turn', async () => {
@@ -116,6 +153,45 @@ describe('AccountingWindow (financial reports)', () => {
 
     expect(await screen.findByText('Pendapatan Rawat Jalan')).toBeInTheDocument();
     expect(urls().some((u) => u.includes('/api/v1/accounting/laba-rugi'))).toBe(true);
+  });
+
+  it('prints an em dash, not zero, for a subtotal that has no lawful figure', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(trialBalance));
+
+    show(['accounting.neraca_saldo.read']);
+
+    expect(await screen.findByText('Kas Bendahara')).toBeInTheDocument();
+    expect(urls()[0]).toContain('/api/v1/accounting/neraca-saldo');
+
+    // 7.000 sums revenue and expense, so the accounting application reports no figure for it. Four amount cells,
+    // four dashes — and none of them a 0.00, which would read as "this subtotal is nil".
+    const campuran = screen.getByText('Pendapatan & Biaya Lain-Lain').closest('tr')!;
+    expect(within(campuran).getAllByText('—')).toHaveLength(4);
+    expect(within(campuran).queryByText('0.00')).not.toBeInTheDocument();
+
+    // An ordinary row still shows its figures.
+    const kas = screen.getByText('Kas Bendahara').closest('tr')!;
+    expect(within(kas).getByText('1,000.00')).toBeInTheDocument();
+  });
+
+  it('reports the accounting application’s own balanced verdict', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    fetchMock.mockResolvedValue(ok(trialBalance));
+
+    show(['accounting.neraca_saldo.read']);
+    expect(await screen.findByText(/Debit and credit do not match/)).toBeInTheDocument();
+
+    // is_balanced is the only thing consulted: the totals here differ, but the warning follows the flag, not a
+    // comparison made again on this side.
+    resourceCache.clear();
+    fetchMock.mockResolvedValue(
+      ok({ ...trialBalance, data: { ...trialBalance.data, is_balanced: true } }),
+    );
+    const { unmount } = show(['accounting.neraca_saldo.read']);
+    await screen.findAllByText('Kas Bendahara');
+    expect(screen.queryByText(/Debit and credit do not match/)).not.toBeInTheDocument();
+    unmount();
   });
 
   it('asks for the period the person picked', async () => {
