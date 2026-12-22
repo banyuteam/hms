@@ -70,6 +70,8 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 			{"id":3,"kode":"1.110","nama":"Kas Bendahara","tipe":"asset","saldo_normal":"debit","depth":2,
 			 "parent_id":9,"is_header":false,"aktif":true,"status_approval":"approved","saldo":0}
 		]}`,
+		"/api/v1/billing":         `{"jumlah":0,"halaman":1,"per_halaman":25,"total_tarif_sen":0,"baris":[]}`,
+		"/api/v1/billing/pilihan": `{"periode":[],"penjamin":[]}`,
 		"/api/v1/laporan/aging": `{"type":"receivable","rows":[],
 			"grand_total":{"name":"","penjamin":null,"current":0,"b31_60":0,"b61_90":0,"b91_180":0,"over180":0,"total":0},
 			"buckets":{},"as_of_date":"30 September 2026"}`,
@@ -102,6 +104,8 @@ var reports = []report{
 	{"/api/v1/accounting/buku-besar/akun?year=2026&month=11", PermBukuBesarRead},
 	{"/api/v1/accounting/aging?type=receivable", PermAgingRead},
 	{"/api/v1/accounting/akun", PermAkunRead},
+	{"/api/v1/accounting/billing", PermBillingRead},
+	{"/api/v1/accounting/billing/pilihan", PermBillingRead},
 }
 
 func TestPGAccountingPermissionsAndAudit(t *testing.T) {
@@ -196,7 +200,7 @@ func TestPGAccountingPermissionsAndAudit(t *testing.T) {
 		}
 	}
 
-	// A signed-in session with no permission at all reaches none of the seven.
+	// A signed-in session with no permission at all reaches none of them.
 	userID, c := signIn("ACC" + tag)
 	for _, r := range reports {
 		if s, _ := get(c, r.path); s != 403 {
@@ -231,7 +235,7 @@ func TestPGAccountingPermissionsAndAudit(t *testing.T) {
 		t.Errorf("audit events for the one allowed read: %d", n)
 	}
 
-	// A second session holding every permission reads all seven, and each leaves its own action.
+	// A second session holding every permission reads them all, and each leaves its own action.
 	user2, c2 := signIn("ACCB" + tag)
 	// Deduplicated: two endpoints share the ledger's permission — the ledger itself and the account picker it
 	// needs — and role_permissions is keyed on (role, permission), so granting it twice is a constraint error.

@@ -35,6 +35,7 @@ const (
 	PermBukuBesarRead   = "accounting.buku_besar.read"
 	PermAgingRead       = "accounting.aging.read"
 	PermAkunRead        = "accounting.akun.read"
+	PermBillingRead     = "accounting.billing.read"
 )
 
 var Permissions = []iam.PermissionDef{
@@ -46,6 +47,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermBukuBesarRead, Description: "View the general ledger (Buku Besar), one account at a time"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
+	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
 }
 
 // Reader is the outward read side (integrations/accounting.Client).
@@ -83,6 +85,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/buku-besar/akun", PermBukuBesarRead, h.bukuBesarAkun)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
+	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
+	route("GET /api/v1/accounting/billing/pilihan", PermBillingRead, h.billingPilihan)
 }
 
 // Period is the report period as the accounting application returns it.
@@ -503,6 +507,189 @@ func (h *Handler) akun(w http.ResponseWriter, r *http.Request) {
 	if h.record(w, r, PermAkunRead, "chart", detail) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
+}
+
+// BillingPayer names the guarantor on a nota. Both halves are nullable upstream: a nota imported before the
+// payer table was complete carries neither.
+type BillingPayer struct {
+	Code *string `json:"kode"`
+	Name *string `json:"nama"`
+}
+
+// BillingNota is one billing nota in the register.
+//
+// This is the first resource in this module that is not a financial aggregate. Every row names an encounter
+// (no_rawat), so the register is patient-adjacent in a way the eight reports are not: a report says what the
+// hospital earned, this says which visit was billed. It is treated accordingly — its own permission, and an
+// audit trail that records how many rows were read and under which filter but never an encounter number and
+// never the search text (ADR-SVC-014 Decision 13).
+//
+// Money is sen as int64, not json.Number. The reports upstream send decimal rupiah as strings and json.Number
+// keeps those digits exactly; here the stored form is already an integer number of sen, so int64 is exact by
+// construction and needs no care at all. int64 rather than int because the field is money and a 32-bit int
+// would cap at about Rp 21 juta.
+//
+// ClaimSen and PaidSen nil mean NOT ONE CLAIM HAS COME BACK — not zero. 19.9% of 2026 BPJS notas are in that
+// state, and printing zero tells the reader BPJS paid nothing when the claim is simply still running. Whatever
+// renders this must print a dash.
+//
+// TariffSen is the hospital's TARIFF, which is neither revenue nor claim. For BPJS patients it measured 1.55x
+// the claim value the ledger recognises over Jan-Nov 2026 (Rp 56,08 M against Rp 36,24 M). The gap is hospital
+// tariff against INA-CBG package — it is not a shortfall and must never be labelled one.
+type BillingNota struct {
+	ID          int          `json:"id"`
+	Period      string       `json:"periode"`
+	EncounterNo string       `json:"no_rawat"`
+	NotaNo      *string      `json:"no_nota"`
+	NotaDate    *string      `json:"tgl_nota"`
+	Payer       BillingPayer `json:"penjamin"`
+	Kind        *string      `json:"jenis"`
+	TariffSen   int64        `json:"tarif_sen"`
+	ClaimSen    *int64       `json:"klaim_sen"`
+	PaidSen     *int64       `json:"bayar_sen"`
+	SEPCount    int          `json:"sep_jumlah"`
+	GuardPassed bool         `json:"penjaga_lolos"`
+	Findings    []string     `json:"temuan"`
+}
+
+// BillingList is one page of the register.
+//
+// Count and TotalTariffSen both cover the WHOLE filtered set, not the page on screen. TotalTariffSen is nil
+// whenever rejected notas are included: a duplicate-printed nota carries its tariff twice because the source
+// rows are genuinely doubled (November 2026: 10 notas, Rp 117.755.172), so a total over an unfiltered set
+// overstates by an amount that is invisible anywhere else. No number belongs there, and the screen prints a
+// dash.
+type BillingList struct {
+	Count          int           `json:"jumlah"`
+	Page           int           `json:"halaman"`
+	PerPage        int           `json:"per_halaman"`
+	TotalTariffSen *int64        `json:"total_tarif_sen"`
+	Rows           []BillingNota `json:"baris"`
+}
+
+// BillingPayerOption is one choice in the payer filter.
+type BillingPayerOption struct {
+	Code string `json:"kode"`
+	Name string `json:"nama"`
+}
+
+// BillingFilters are the values the filters can actually take, read once when the window opens. Separate from
+// the list because both halves are distinct scans over 59 thousand rows and the screen needs them once, not on
+// every page turn.
+type BillingFilters struct {
+	Periods []string             `json:"periode"`
+	Payers  []BillingPayerOption `json:"penjamin"`
+}
+
+// billing serves one page of the billing register.
+//
+// The only paged route in this module, and paged because it has to be: 59 thousand notas. Every other resource
+// here returns whole because it fits.
+//
+// Not a period report, so it does not go through report(): the period here is a filter the caller may leave
+// off, not a bound the resource requires.
+func (h *Handler) billing(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	guard := q.Get("lolos")
+	if guard == "" {
+		guard = "lolos"
+	}
+	if guard != "lolos" && guard != "ditolak" && guard != "semua" {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"lolos must be lolos, ditolak or semua.")
+		return
+	}
+
+	// Out-of-range paging is refused here rather than clamped. The accounting application clamps, which is the
+	// right thing for a screen but the wrong thing for an API: a request for 5.000 rows that quietly returns
+	// 100 has answered a question nobody asked.
+	page, okPage := intParam(q.Get("halaman"), 1, 1, 1_000_000)
+	perPage, okPer := intParam(q.Get("per_halaman"), 25, 1, 100)
+	if !okPage || !okPer {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"halaman must be 1 or more and per_halaman between 1 and 100.")
+		return
+	}
+
+	up := url.Values{
+		"lolos":       {guard},
+		"halaman":     {strconv.Itoa(page)},
+		"per_halaman": {strconv.Itoa(perPage)},
+	}
+	for _, key := range []string{"periode", "kd_pj", "jenis", "q"} {
+		if v := q.Get(key); v != "" {
+			up.Set(key, v)
+		}
+	}
+
+	var out BillingList
+	if err := h.reader.Get(r.Context(), "/api/v1/billing", up, &out); err != nil {
+		h.failed(w, "billing", err)
+		return
+	}
+
+	// What was read and under which filter, never WHICH notas: no encounter numbers, and no q — the search text
+	// is free input and the trail is not the place to keep a copy of it.
+	detail := map[string]string{
+		"report":  "billing",
+		"lolos":   guard,
+		"page":    strconv.Itoa(page),
+		"rows":    strconv.Itoa(len(out.Rows)),
+		"matched": strconv.Itoa(out.Count),
+	}
+	period := q.Get("periode")
+	if period != "" {
+		detail["periode"] = period
+	}
+	if v := q.Get("kd_pj"); v != "" {
+		detail["kd_pj"] = v
+	}
+	if q.Get("q") != "" {
+		detail["searched"] = "true"
+	}
+
+	resource := "billing:" + period
+	if period == "" {
+		resource = "billing:semua"
+	}
+	if h.record(w, r, PermBillingRead, resource, detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// billingPilihan serves the filter choices. Audited like the list: it reveals which periods and which payers
+// exist, which is little, but "little" is not "nothing" and the trail costs one row.
+func (h *Handler) billingPilihan(w http.ResponseWriter, r *http.Request) {
+	var out BillingFilters
+	if err := h.reader.Get(r.Context(), "/api/v1/billing/pilihan", nil, &out); err != nil {
+		h.failed(w, "billing-pilihan", err)
+		return
+	}
+
+	detail := map[string]string{
+		"report":   "billing-pilihan",
+		"periods":  strconv.Itoa(len(out.Periods)),
+		"payers":   strconv.Itoa(len(out.Payers)),
+		"rows":     "0",
+		"contains": "filter choices only",
+	}
+	if h.record(w, r, PermBillingRead, "billing:pilihan", detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// intParam reads an optional bounded integer. Absent means the default; present and out of range is an error,
+// not a silent correction.
+func intParam(raw string, def, lo, hi int) (int, bool) {
+	if raw == "" {
+		return def, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < lo || n > hi {
+		return 0, false
+	}
+	return n, true
 }
 
 // aging has no period: it is a position as of a date, not a month's activity.

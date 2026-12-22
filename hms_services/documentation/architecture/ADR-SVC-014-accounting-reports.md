@@ -122,6 +122,41 @@ Whatever is decided here becomes the pattern the next outward integration copies
     accounts is also the better answer on its own: the picker then offers only accounts that exist in the books
     for that month, and cannot propose one that is certain to come back empty.
 
+13. **The billing register is patient-adjacent, and is treated differently from the reports** (added
+    2026-12-22). `GET /api/v1/accounting/billing` is the first resource in this module whose rows are not
+    aggregates: each one names an encounter (`no_rawat`). A report says what the hospital earned in a month;
+    this says which visit was billed, for how much, under which guarantor. Three consequences follow.
+
+    *Its own permission.* `accounting.billing.read` is granted separately and implies none of the eight report
+    permissions, nor they it. Whoever may read the balance sheet has no business reading 59 thousand encounter
+    lines by virtue of that.
+
+    *A narrower audit detail than the reports get.* The trail records the filter, the page, how many rows
+    matched and how many were returned — never an encounter number, and never the contents of the `q` search
+    box, only the fact that a search ran. Free-text search input is user-supplied and would otherwise end up
+    copied into an audit table that is kept for years (root `CLAUDE.md` §6: minimize PHI in logs and
+    telemetry).
+
+    *Paging, and refusal rather than clamping.* The only paged route in this module, because 59 thousand notas
+    do not fit in one response; every other resource here returns whole. `per_halaman` is bounded 1–100 and
+    `halaman` 1 or more, and an out-of-range value is a 400. The accounting application clamps instead, which
+    is the right behaviour for a screen and the wrong one for an API: a request for 5.000 rows that silently
+    returns 100 has answered a question nobody asked.
+
+    Two figures in the response carry rules that the screen must honour and that no type system enforces.
+    `klaim_sen` and `bayar_sen` are null when not one claim has come back, which is 19,9% of 2026 BPJS notas —
+    printing zero there tells the reader BPJS paid nothing on a claim that is still running. And
+    `total_tarif_sen` is null whenever rejected notas are included in the filter, because a duplicate-printed
+    nota carries its tariff twice (November 2026: 10 notas, Rp 117.755.172); an overstated total is worse than
+    no total, and both cases print a dash.
+
+    `tarif_sen` is the hospital's tariff, which is neither revenue nor claim: for BPJS patients it measured
+    1,55x the claim value the ledger recognises over Jan–Nov 2026. The gap is hospital tariff against INA-CBG
+    package. It is not a shortfall and no label in any client may call it one.
+
+    Money crosses this boundary as an integer number of sen, which is the stored form, rather than as the
+    decimal strings the reports use. Nothing on the path can round it. New resources should prefer this.
+
 ## Alternatives considered
 
 - **Rewrite accounting in Go under schema `finance`.** The cleanest end state and the one `finance_engine/README.md`

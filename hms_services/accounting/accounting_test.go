@@ -289,6 +289,8 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/buku-besar/akun": h.bukuBesarAkun,
 			"/api/v1/accounting/aging":           h.aging,
 			"/api/v1/accounting/akun":            h.akun,
+			"/api/v1/accounting/billing":         h.billing,
+			"/api/v1/accounting/billing/pilihan": h.billingPilihan,
 		}[bare]
 		if fn == nil {
 			t.Errorf("%s: no handler in this test; add it", bare)
@@ -408,5 +410,147 @@ func TestAkunIsMasterDataNotAReport(t *testing.T) {
 		if strings.Contains(v, "Kas Bendahara") {
 			t.Errorf("audit detail names an account: %+v", au.events[0].Detail)
 		}
+	}
+}
+
+// billingBody is one nota whose claim has come back and one whose has not.
+const billingBody = `{
+  "jumlah": 2, "halaman": 1, "per_halaman": 25, "total_tarif_sen": 3000000,
+  "baris": [
+    {"id":1,"periode":"2026-11","no_rawat":"2026/11/16/000002","no_nota":"NOTA-2","tgl_nota":"2026-11-16",
+     "penjamin":{"kode":"BPJ","nama":"BPJS KESEHATAN"},"jenis":"Ranap","tarif_sen":2000000,
+     "klaim_sen":1800000,"bayar_sen":1700000,"sep_jumlah":2,"penjaga_lolos":true,"temuan":[]},
+    {"id":2,"periode":"2026-11","no_rawat":"2026/11/15/000001","no_nota":null,"tgl_nota":"2026-11-15",
+     "penjamin":{"kode":"BPJ","nama":"BPJS KESEHATAN"},"jenis":"Ralan","tarif_sen":1000000,
+     "klaim_sen":null,"bayar_sen":null,"sep_jumlah":1,"penjaga_lolos":true,"temuan":["nota_tercetak_ganda"]}
+  ]
+}`
+
+func TestBillingPassesNullClaimsThroughUntouched(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = billingBody
+
+	w := call(h.billing, "/x")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	var out BillingList
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// NULL means not one claim has come back, not zero. A *int64 that arrived nil and leaves as 0 would tell
+	// the reader BPJS paid nothing on a claim that is simply still running — 19,9% of 2026 BPJS notas.
+	if out.Rows[1].ClaimSen != nil || out.Rows[1].PaidSen != nil {
+		t.Errorf("null claim became a number: %+v", out.Rows[1])
+	}
+	if !strings.Contains(w.Body.String(), `"klaim_sen":null`) {
+		t.Errorf("response does not carry the null through: %s", w.Body)
+	}
+
+	// Sen as integers: exact by construction, no float anywhere on the path.
+	if out.Rows[0].ClaimSen == nil || *out.Rows[0].ClaimSen != 1800000 || out.Rows[0].TariffSen != 2000000 {
+		t.Errorf("amounts: %+v", out.Rows[0])
+	}
+	if out.TotalTariffSen == nil || *out.TotalTariffSen != 3000000 {
+		t.Errorf("total: %+v", out.TotalTariffSen)
+	}
+}
+
+func TestBillingGuardDefaultsOnAndTotalIsWithheldWithoutIt(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = billingBody
+
+	// Default is the guarded set. A duplicate-printed nota carries its tariff twice because the source rows are
+	// genuinely doubled, so an unguarded list overstates by an amount invisible everywhere else.
+	call(h.billing, "/x")
+	if rd.gotQ.Get("lolos") != "lolos" {
+		t.Errorf("default guard: %v", rd.gotQ)
+	}
+
+	// All three settings are passed through — a nota missing from the list cannot be told apart from a nota
+	// that never existed, so the rejected ones must stay reachable.
+	for _, v := range []string{"lolos", "ditolak", "semua"} {
+		if w := call(h.billing, "/x?lolos="+v); w.Code != http.StatusOK {
+			t.Errorf("lolos=%s: %d", v, w.Code)
+		} else if rd.gotQ.Get("lolos") != v {
+			t.Errorf("lolos=%s not forwarded: %v", v, rd.gotQ)
+		}
+	}
+
+	if w := call(h.billing, "/x?lolos=sembarang"); w.Code != http.StatusBadRequest {
+		t.Errorf("unknown guard setting: %d", w.Code)
+	}
+
+	// When the upstream withholds the total, it arrives and leaves as null. Nothing here invents a zero.
+	rd.body = `{"jumlah":1,"halaman":1,"per_halaman":25,"total_tarif_sen":null,"baris":[]}`
+	w := call(h.billing, "/x?lolos=semua")
+	var out BillingList
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.TotalTariffSen != nil {
+		t.Errorf("withheld total became a number: %v", *out.TotalTariffSen)
+	}
+	if !strings.Contains(w.Body.String(), `"total_tarif_sen":null`) {
+		t.Errorf("null total not carried through: %s", w.Body)
+	}
+}
+
+func TestBillingPagingIsRefusedNotClamped(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = billingBody
+
+	// Absent means the default.
+	call(h.billing, "/x")
+	if rd.gotQ.Get("halaman") != "1" || rd.gotQ.Get("per_halaman") != "25" {
+		t.Errorf("defaults: %v", rd.gotQ)
+	}
+
+	// Out of range is refused rather than quietly corrected: a request for 5.000 rows that returns 100 has
+	// answered a question nobody asked. The accounting application clamps, which is right for a screen and
+	// wrong for an API.
+	for _, target := range []string{"/x?per_halaman=5000", "/x?per_halaman=0", "/x?halaman=0", "/x?halaman=abc"} {
+		if w := call(h.billing, target); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d", target, w.Code)
+		}
+	}
+}
+
+func TestBillingAuditNamesNoEncounterAndNoSearchText(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = billingBody
+
+	w := call(h.billing, "/x?periode=2026-11&kd_pj=BPJ&q=Sumarni")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	// Every row of this resource names an encounter, which the eight reports never do. The trail records that
+	// someone read the register and under which filter — not which visits they saw, and not what they typed
+	// into the search box.
+	if len(au.events) != 1 {
+		t.Fatalf("audit events: %d", len(au.events))
+	}
+	ev := au.events[0]
+	if ev.Action != PermBillingRead || ev.Detail["matched"] != "2" || ev.Detail["rows"] != "2" {
+		t.Errorf("audit: %+v", ev)
+	}
+	if ev.Detail["searched"] != "true" {
+		t.Errorf("audit does not record that a search ran: %+v", ev.Detail)
+	}
+	for k, v := range ev.Detail {
+		if strings.Contains(v, "Sumarni") || strings.Contains(v, "2026/11/") {
+			t.Errorf("audit detail %s carries patient-level content: %q", k, v)
+		}
+	}
+	if strings.Contains(ev.ResourceID, "2026/11/") || strings.Contains(ev.ResourceID, "Sumarni") {
+		t.Errorf("resource id carries content: %s", ev.ResourceID)
+	}
+
+	// But the search text does reach the accounting application, because that is where the filtering happens.
+	if rd.gotQ.Get("q") != "Sumarni" || rd.gotQ.Get("periode") != "2026-11" || rd.gotQ.Get("kd_pj") != "BPJ" {
+		t.Errorf("filters not forwarded: %v", rd.gotQ)
 	}
 }
