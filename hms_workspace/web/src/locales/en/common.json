@@ -75,6 +75,8 @@
   "chart.count": "{shown} of {total} accounts",
   "chart.noMatch": "No account matches.",
   "chart.header": "(header)",
+  "chart.parent": "(group)",
+  "chart.labelNote": "(group) means the account has children, so its row on the trial balance carries their subtotal. (header) means the COA file marks it as a header but it has no children: it can neither receive postings nor total anything.",
   "chart.col.type": "Type",
   "chart.col.normalSide": "Normal side",
   "chart.col.balance": "Balance",

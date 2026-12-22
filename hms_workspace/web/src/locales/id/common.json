@@ -75,6 +75,8 @@
   "chart.count": "{shown} dari {total} akun",
   "chart.noMatch": "Tidak ada akun yang cocok.",
   "chart.header": "(header)",
+  "chart.parent": "(induk)",
+  "chart.labelNote": "Tanda (induk) berarti akun punya turunan, sehingga di Neraca Saldo barisnya memuat subtotal turunannya. Tanda (header) berarti akun ditandai header di berkas COA tetapi tidak punya turunan: ia tidak bisa menerima posting dan tidak menjumlahkan apa pun.",
   "chart.col.type": "Tipe",
   "chart.col.normalSide": "Saldo normal",
   "chart.col.balance": "Saldo",

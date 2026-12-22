@@ -5,11 +5,7 @@ import { ErrorState, LoadingState } from '@/components/QueryState';
 import { useResource } from '@/lib/resource';
 import { useI18n } from '@/locales/I18nProvider';
 import { usePermission } from '@/state/auth';
-import {
-  ACCOUNTING_PERMISSIONS,
-  getChartOfAccounts,
-  type ChartAccount,
-} from './accountingApi';
+import { ACCOUNTING_PERMISSIONS, getChartOfAccounts, type ChartAccount } from './accountingApi';
 
 /**
  * "Daftar Akun" window (`/accounts`): the chart of accounts from the accounting application, read through
@@ -31,6 +27,13 @@ export function ChartOfAccountsWindow() {
 
   const akun = state.data?.akun;
   const terlihat = useMemo(() => saring(akun ?? [], cari), [akun, cari]);
+
+  // Akun yang punya anak, dihitung dari parent_id. 233 akun sudah di memori, jadi ini tidak membutuhkan
+  // apa pun dari server.
+  const punyaAnak = useMemo(
+    () => new Set((akun ?? []).map((a) => a.parent_id).filter((id): id is number => id !== null)),
+    [akun],
+  );
 
   if (!isLiveApi()) {
     return <ErrorState title={t('chart.title')} message={t('accounting.liveOnly')} />;
@@ -61,6 +64,8 @@ export function ChartOfAccountsWindow() {
         {t('chart.count', { shown: String(terlihat.length), total: String(state.data.jumlah) })}
       </p>
 
+      <p className="type-caption m-0 max-w-[80ch] text-ink-muted">{t('chart.labelNote')}</p>
+
       <div className="overflow-auto">
         <table className="type-body w-full border-collapse">
           <thead>
@@ -83,11 +88,27 @@ export function ChartOfAccountsWindow() {
                   // Indented by depth, and only when nothing is typed: under a search the matches come from all
                   // over the tree, and indenting them by a depth whose parents are not on screen reads as a
                   // hierarchy that is not there.
-                  style={{ paddingLeft: cari.trim() === '' ? `${Math.max(0, a.depth) * 16}px` : undefined }}
+                  style={{
+                    paddingLeft: cari.trim() === '' ? `${Math.max(0, a.depth) * 16}px` : undefined,
+                  }}
                 >
                   {a.nama}
-                  {a.is_header && (
-                    <span className="ml-8 text-ink-muted">{t('chart.header')}</span>
+                  {/*
+                    Dua fakta yang berbeda, dan di bagan akun ini keduanya sering tidak sejalan.
+
+                    "induk" berarti akun ini punya anak, jadi di Neraca Saldo barisnya memuat subtotal
+                    turunannya. Itu yang menentukan laporan — bukan kolom is_header.
+
+                    "header" di sini berarti is_header menurut berkas COA TAPI tanpa anak: akun begitu tidak
+                    bisa menerima posting (scope postable menyaringnya) dan tidak menjumlahkan apa pun, jadi
+                    ia tidak bisa dipakai untuk apa-apa. Ada sembilan belas di COA sekarang, seluruhnya kode
+                    bantu 9.1xx. Ditampilkan, bukan disembunyikan, karena itu keadaan yang perlu dilihat
+                    orang.
+                  */}
+                  {punyaAnak.has(a.id) ? (
+                    <span className="ml-8 text-ink-muted">{t('chart.parent')}</span>
+                  ) : (
+                    a.is_header && <span className="ml-8 text-ink-muted">{t('chart.header')}</span>
                   )}
                 </td>
                 <td className="py-4 pr-8 align-top">{t(`chart.type.${a.tipe}`)}</td>
@@ -99,7 +120,9 @@ export function ChartOfAccountsWindow() {
                   so a column sum would add a credit balance to a debit one — accumulated depreciation would
                   increase total assets.
                 */}
-                <td className="py-4 pr-8 text-right align-top tabular-nums">{money(a.saldo, locale)}</td>
+                <td className="py-4 pr-8 text-right align-top tabular-nums">
+                  {money(a.saldo, locale)}
+                </td>
                 <td className="py-4 pr-8 align-top">
                   {a.aktif ? t('chart.active.yes') : t('chart.active.no')}
                 </td>
