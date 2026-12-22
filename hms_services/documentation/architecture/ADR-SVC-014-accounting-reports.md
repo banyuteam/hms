@@ -157,6 +157,40 @@ Whatever is decided here becomes the pattern the next outward integration copies
     Money crosses this boundary as an integer number of sen, which is the stored form, rather than as the
     decimal strings the reports use. Nothing on the path can round it. New resources should prefer this.
 
+14. **Banding Billing is a year, and it carries its own explanation** (added 2026-12-22).
+    `GET /api/v1/accounting/banding-billing?tahun=2026` puts the hospital's tariff beside the revenue the
+    ledger recognises. It is the only resource here whose period is a year rather than a month, because what
+    the report looks for is whether the ratio is STABLE month to month: a single month cannot answer that —
+    1,46 means nothing until the other eleven are known. All six datasets arrive in one response, matching
+    the accounting application's own page; splitting them would force a client to reassemble that page from
+    parts and open the door to showing one year's summary beside another year's table.
+
+    Its own permission, `accounting.banding_billing.read`, implied by no report permission and implying none.
+    This resource places two different sources side by side, and its difference is the easiest figure in the
+    module to misread.
+
+    *The explanation travels as data.* The year's difference sits around Rp 17 miliar. On the accounting
+    application's page an explanatory box sits directly above that figure; over the API the number travels
+    alone, and anyone seeing it without context reads it as money lost. It is not: tariff is the hospital's
+    price, revenue is what the ledger recognises, and for BPJS patients that is the INA-CBG package value,
+    lower by design. So `catatan` and `rasio_acuan` are fields of the response and are passed through
+    unchanged. The HMS window renders its own localised text; hms_services is not only read by the HMS
+    window.
+
+    Three further shapes carry rules no type system enforces. A month's `rasio` is null when revenue is zero
+    — a division that cannot be done, not a ratio of zero; months empty on both sides are absent entirely, so
+    a null there is a finding. `klaim_sen` null means not one claim has come back that month. And an account
+    with `terpetakan: false` has no counterpart in billing at all — its revenue came from a transaction that
+    never produced a nota — so its difference and ratio are null rather than zero.
+
+    `lain_dari_pengurangan` is true because the non-BPJS figures come from subtraction until the kd_pj
+    mapping is settled, and the ledger side holds accounts with no billing counterpart. A client must not
+    present them beside the BPJS figures as if they stood on equally firm ground.
+
+    `per_jenis` under `ditolak` must be shown wherever its total is: on `nota_tercetak_ganda` the source rows
+    are genuinely doubled, so the stored tariff is already inflated and quoting the total alone overstates
+    what is missing by about twice.
+
 ## Alternatives considered
 
 - **Rewrite accounting in Go under schema `finance`.** The cleanest end state and the one `finance_engine/README.md`

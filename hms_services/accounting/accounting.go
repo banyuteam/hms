@@ -36,6 +36,7 @@ const (
 	PermAgingRead       = "accounting.aging.read"
 	PermAkunRead        = "accounting.akun.read"
 	PermBillingRead     = "accounting.billing.read"
+	PermBandingRead     = "accounting.banding_billing.read"
 )
 
 var Permissions = []iam.PermissionDef{
@@ -48,6 +49,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
+	{Code: PermBandingRead, Description: "View tariff against recognised revenue (Banding Billing)"},
 }
 
 // Reader is the outward read side (integrations/accounting.Client).
@@ -87,6 +89,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
 	route("GET /api/v1/accounting/billing/pilihan", PermBillingRead, h.billingPilihan)
+	route("GET /api/v1/accounting/banding-billing", PermBandingRead, h.bandingBilling)
 }
 
 // Period is the report period as the accounting application returns it.
@@ -690,6 +693,164 @@ func intParam(raw string, def, lo, hi int) (int, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// BandingSummary is the year in six figures.
+//
+// TariffOtherSen and RevenueOtherSen come from SUBTRACTION — everything minus the three BPJS accounts — until
+// the kd_pj mapping is settled with Keuangan, and the ledger side of it holds accounts with no counterpart in
+// billing at all (over-the-counter medicine, mortuary, referrals, oxygen). OtherBySubtraction says so, and a
+// client must not present those two beside the BPJS figures as if they stood on equally firm ground.
+type BandingSummary struct {
+	TariffAllSen       int64    `json:"tarif_semua_sen"`
+	RevenueAllSen      int64    `json:"pendapatan_semua_sen"`
+	TariffBPJSSen      int64    `json:"tarif_bpjs_sen"`
+	RevenueBPJSSen     int64    `json:"pendapatan_bpjs_sen"`
+	TariffOtherSen     int64    `json:"tarif_lain_sen"`
+	RevenueOtherSen    int64    `json:"pendapatan_lain_sen"`
+	OtherBySubtraction bool     `json:"lain_dari_pengurangan"`
+	MedianRatioBPJS    *float64 `json:"median_rasio_bpjs"`
+}
+
+// BandingMonth is one month of tariff beside recognised revenue.
+//
+// Ratio is nil when revenue is zero: a division that cannot be done, not a ratio of zero. A month empty on
+// BOTH sides is absent from the list entirely — a month that has not happened yet is not a finding — so a nil
+// ratio here means there was tariff without revenue, which is exactly what has to be visible.
+type BandingMonth struct {
+	Period     string   `json:"periode"`
+	Year       int      `json:"tahun"`
+	Month      int      `json:"bulan"`
+	Notas      int      `json:"nota"`
+	TariffSen  int64    `json:"tarif_sen"`
+	RevenueSen int64    `json:"pendapatan_sen"`
+	DiffSen    int64    `json:"selisih_tarif_pendapatan_sen"`
+	Ratio      *float64 `json:"rasio"`
+}
+
+// BandingClaimMonth is the BPJS claim side of a month. ClaimSen and PaidSen nil mean not one claim has come
+// back that month — not zero. November 2026 shows it plainly: 4.203 notas, 22 returned.
+type BandingClaimMonth struct {
+	Period        string `json:"periode"`
+	ClaimSen      *int64 `json:"klaim_sen"`
+	PaidSen       *int64 `json:"bayar_sen"`
+	Returned      int    `json:"kembali"`
+	Notas         int    `json:"nota"`
+	NotasReturned int    `json:"nota_kembali"`
+	Outstanding   int    `json:"belum"`
+}
+
+// BandingAccount is one revenue account's tariff beside its recognised revenue.
+//
+// DiffSen and Ratio are nil when the account has no counterpart in billing at all — the revenue was born from
+// a transaction that never produced a nota, such as someone buying medicine without becoming a patient.
+// Mapped false marks them. A zero there would claim the tariff was measured and found to be nothing.
+type BandingAccount struct {
+	Code       string   `json:"kode"`
+	Name       string   `json:"nama"`
+	TariffSen  int64    `json:"tarif_sen"`
+	RevenueSen int64    `json:"pendapatan_sen"`
+	DiffSen    *int64   `json:"selisih_tarif_pendapatan_sen"`
+	Ratio      *float64 `json:"rasio"`
+	Mapped     bool     `json:"terpetakan"`
+}
+
+// BandingUnmapped is a payer code the mapping does not reach yet.
+type BandingUnmapped struct {
+	PayerCode string  `json:"kd_pj"`
+	PayerName *string `json:"nama_penjamin"`
+	TariffSen int64   `json:"tarif_sen"`
+}
+
+// BandingByAccount breaks the non-BPJS side down per account through the kd_pj mapping.
+//
+// TariffBySubtractionSen and TariffBySumSen are two roads to the same number, and Agrees says whether they
+// met. Agrees false does not mean a figure is wrong; it means the mapping does not reach everything yet, so
+// the total cannot be asked where it came from.
+type BandingByAccount struct {
+	Rows                   []BandingAccount  `json:"baris"`
+	UnmappedSen            int64             `json:"belum_terpetakan_sen"`
+	Unmapped               []BandingUnmapped `json:"belum_terpetakan"`
+	NoStatusSen            int64             `json:"tanpa_status_sen"`
+	TariffBySubtractionSen int64             `json:"tarif_pengurangan_sen"`
+	TariffBySumSen         int64             `json:"tarif_penjumlahan_sen"`
+	Agrees                 bool              `json:"cocok"`
+}
+
+// BandingRejectedKind is one reason the import guard refused notas.
+type BandingRejectedKind struct {
+	Kind      string `json:"jenis"`
+	Notas     int    `json:"nota"`
+	TariffSen int64  `json:"tarif_sen"`
+}
+
+// BandingRejected is what was left out of the tariff side, and why.
+//
+// The breakdown by reason is not decoration. On nota_tercetak_ganda the source rows are genuinely doubled, so
+// the stored tariff is a figure that is ALREADY inflated — quoting the total alone overstates what is missing
+// by about twice. Any client showing TariffSen must show ByKind with it.
+type BandingRejected struct {
+	Notas     int                   `json:"nota"`
+	TariffSen int64                 `json:"tarif_sen"`
+	ByKind    []BandingRejectedKind `json:"per_jenis"`
+}
+
+// BandingBilling puts the hospital's TARIFF beside the revenue the ledger recognises, for a whole year.
+//
+// THE MOST MISREADABLE NUMBERS IN THIS MODULE. The year's difference sits around Rp 17 billion, and anyone
+// seeing that without context reads it as money lost. It is not: tariff is the hospital's price, revenue is
+// what the ledger recognises, and for BPJS patients that is the INA-CBG package value, which is lower by
+// design. Note and ReferenceRatio come from upstream carrying exactly that, and they are passed through
+// rather than dropped — the HMS window renders its own localised text, but hms_services is not only read by
+// the HMS window.
+//
+// A YEAR, not a month, and that is the point of the report: what it looks for is whether the ratio is STABLE
+// month to month. A single month cannot answer that — 1,46 means nothing until the other eleven are known.
+//
+// Money is sen as int64, as in the billing register. Ratios stay float64: they are genuinely fractions, not
+// money, and nothing is added up from them.
+type BandingBilling struct {
+	Year           int                 `json:"tahun"`
+	YearsAvailable []int               `json:"tahun_tersedia"`
+	Note           string              `json:"catatan"`
+	ReferenceRatio float64             `json:"rasio_acuan"`
+	Summary        BandingSummary      `json:"ringkas"`
+	All            []BandingMonth      `json:"semua"`
+	BPJS           []BandingMonth      `json:"bpjs"`
+	Claims         []BandingClaimMonth `json:"klaim"`
+	ByAccount      BandingByAccount    `json:"per_akun"`
+	Rejected       BandingRejected     `json:"ditolak"`
+}
+
+// bandingBilling serves the tariff-against-revenue comparison for one year.
+//
+// Its own permission, implied by none of the report permissions and implying none of them. This resource
+// places two different sources side by side and its difference is the easiest figure in the module to
+// misread, so whoever may read the balance sheet does not get it by virtue of that.
+//
+// Not through report(): the period here is a year, and report() bounds a month.
+func (h *Handler) bandingBilling(w http.ResponseWriter, r *http.Request) {
+	year, ok := intParam(r.URL.Query().Get("tahun"), h.now().Year(), 2000, 2100)
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "tahun must be between 2000 and 2100.")
+		return
+	}
+
+	var out BandingBilling
+	if err := h.reader.Get(r.Context(), "/api/v1/laporan/banding-billing",
+		url.Values{"year": {strconv.Itoa(year)}}, &out); err != nil {
+		h.failed(w, "banding-billing", err)
+		return
+	}
+
+	detail := map[string]string{
+		"report": "banding-billing",
+		"tahun":  strconv.Itoa(year),
+		"rows":   strconv.Itoa(len(out.All)),
+	}
+	if h.record(w, r, PermBandingRead, "banding-billing:"+strconv.Itoa(year), detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
 }
 
 // aging has no period: it is a position as of a date, not a month's activity.

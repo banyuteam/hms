@@ -70,6 +70,13 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 			{"id":3,"kode":"1.110","nama":"Kas Bendahara","tipe":"asset","saldo_normal":"debit","depth":2,
 			 "parent_id":9,"is_header":false,"aktif":true,"status_approval":"approved","saldo":0}
 		]}`,
+		"/api/v1/laporan/banding-billing": `{"tahun":2026,"tahun_tersedia":[2026],"catatan":"x","rasio_acuan":1.3616,
+			"ringkas":{"tarif_semua_sen":0,"pendapatan_semua_sen":0,"tarif_bpjs_sen":0,"pendapatan_bpjs_sen":0,
+			"tarif_lain_sen":0,"pendapatan_lain_sen":0,"lain_dari_pengurangan":true,"median_rasio_bpjs":null},
+			"semua":[],"bpjs":[],"klaim":[],
+			"per_akun":{"baris":[],"belum_terpetakan_sen":0,"belum_terpetakan":[],"tanpa_status_sen":0,
+			"tarif_pengurangan_sen":0,"tarif_penjumlahan_sen":0,"cocok":true},
+			"ditolak":{"nota":0,"tarif_sen":0,"per_jenis":[]}}`,
 		"/api/v1/billing":         `{"jumlah":0,"halaman":1,"per_halaman":25,"total_tarif_sen":0,"baris":[]}`,
 		"/api/v1/billing/pilihan": `{"periode":[],"penjamin":[]}`,
 		"/api/v1/laporan/aging": `{"type":"receivable","rows":[],
@@ -106,6 +113,7 @@ var reports = []report{
 	{"/api/v1/accounting/akun", PermAkunRead},
 	{"/api/v1/accounting/billing", PermBillingRead},
 	{"/api/v1/accounting/billing/pilihan", PermBillingRead},
+	{"/api/v1/accounting/banding-billing", PermBandingRead},
 }
 
 func TestPGAccountingPermissionsAndAudit(t *testing.T) {

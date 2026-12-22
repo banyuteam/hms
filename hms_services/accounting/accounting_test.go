@@ -291,6 +291,7 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/akun":            h.akun,
 			"/api/v1/accounting/billing":         h.billing,
 			"/api/v1/accounting/billing/pilihan": h.billingPilihan,
+			"/api/v1/accounting/banding-billing": h.bandingBilling,
 		}[bare]
 		if fn == nil {
 			t.Errorf("%s: no handler in this test; add it", bare)
@@ -552,5 +553,151 @@ func TestBillingAuditNamesNoEncounterAndNoSearchText(t *testing.T) {
 	// But the search text does reach the accounting application, because that is where the filtering happens.
 	if rd.gotQ.Get("q") != "Sumarni" || rd.gotQ.Get("periode") != "2026-11" || rd.gotQ.Get("kd_pj") != "BPJ" {
 		t.Errorf("filters not forwarded: %v", rd.gotQ)
+	}
+}
+
+// bandingBody is one month with a ratio, one revenue account with no counterpart in billing, and a month
+// whose claims have not come back — the three nullable shapes this resource carries.
+const bandingBody = `{
+  "tahun": 2026, "tahun_tersedia": [2026, 2025],
+  "catatan": "Selisih tarif terhadap pendapatan BUKAN kekurangan bayar.",
+  "rasio_acuan": 1.3616,
+  "ringkas": {"tarif_semua_sen": 6582759810136, "pendapatan_semua_sen": 4834601593639,
+    "tarif_bpjs_sen": 5474646256490, "pendapatan_bpjs_sen": 3624280992100,
+    "tarif_lain_sen": 1108113553646, "pendapatan_lain_sen": 1210320601539,
+    "lain_dari_pengurangan": true, "median_rasio_bpjs": 1.5211},
+  "semua": [
+    {"periode":"2026-01","tahun":2026,"bulan":1,"nota":5204,"tarif_sen":583851239852,
+     "pendapatan_sen":438032997866,"selisih_tarif_pendapatan_sen":145818241986,"rasio":1.3329},
+    {"periode":"2026-03","tahun":2026,"bulan":3,"nota":12,"tarif_sen":50000000,
+     "pendapatan_sen":0,"selisih_tarif_pendapatan_sen":50000000,"rasio":null}
+  ],
+  "bpjs": [],
+  "klaim": [
+    {"periode":"2026-11","klaim_sen":null,"bayar_sen":null,"kembali":0,"nota":4203,
+     "nota_kembali":0,"belum":4203}
+  ],
+  "per_akun": {
+    "baris": [
+      {"kode":"4.100","nama":"Rawat Inap Pasien Umum","tarif_sen":191629060600,
+       "pendapatan_sen":314099318462,"selisih_tarif_pendapatan_sen":-122470257862,
+       "rasio":0.6101,"terpetakan":true},
+      {"kode":"4.500","nama":"Penjualan Obat Umum","tarif_sen":0,"pendapatan_sen":25660155930,
+       "selisih_tarif_pendapatan_sen":null,"rasio":null,"terpetakan":false}
+    ],
+    "belum_terpetakan_sen": 0, "belum_terpetakan": [], "tanpa_status_sen": 0,
+    "tarif_pengurangan_sen": 1108113553646, "tarif_penjumlahan_sen": 1108113553646, "cocok": true
+  },
+  "ditolak": {"nota": 116, "tarif_sen": 145260667120, "per_jenis": [
+    {"jenis":"nota_tercetak_ganda","nota":111,"tarif_sen":138450667200},
+    {"jenis":"subtotal_tak_cocok","nota":5,"tarif_sen":6809999920}
+  ]}
+}`
+
+func TestBandingIsAYearNotAMonth(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = bandingBody
+
+	// What this report looks for is whether the ratio is stable month to month, so the period is a year.
+	// A month parameter here would invent something the upstream ignores.
+	call(h.bandingBilling, "/x?tahun=2026")
+	if rd.gotQ.Get("year") != "2026" || rd.gotQ.Has("month") {
+		t.Errorf("forwarded: %v", rd.gotQ)
+	}
+
+	for _, target := range []string{"/x?tahun=1899", "/x?tahun=2101", "/x?tahun=dua-ribu"} {
+		if w := call(h.bandingBilling, target); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d", target, w.Code)
+		}
+	}
+}
+
+func TestBandingCarriesItsOwnExplanation(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = bandingBody
+
+	w := call(h.bandingBilling, "/x?tahun=2026")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	var out BandingBilling
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// The year's difference sits around Rp 17 billion and reads as money lost to anyone without the context.
+	// The HMS window renders its own localised text, but hms_services is not only read by the HMS window, so
+	// dropping these two on the way through would strip the only explanation another client ever sees.
+	if !strings.Contains(out.Note, "BUKAN kekurangan bayar") {
+		t.Errorf("note not carried through: %q", out.Note)
+	}
+	if out.ReferenceRatio != 1.3616 {
+		t.Errorf("reference ratio: %v", out.ReferenceRatio)
+	}
+
+	// Sen as int64, exact: Rp 65.827.598.101,36 survives with its last two digits.
+	if out.Summary.TariffAllSen != 6582759810136 {
+		t.Errorf("tariff: %d", out.Summary.TariffAllSen)
+	}
+	if !out.Summary.OtherBySubtraction {
+		t.Error("the non-BPJS side comes from subtraction and must say so")
+	}
+}
+
+func TestBandingKeepsEveryNull(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = bandingBody
+
+	w := call(h.bandingBilling, "/x?tahun=2026")
+	var out BandingBilling
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// A month with tariff and no revenue: a division that cannot be done, not a ratio of zero. Months empty
+	// on both sides are absent entirely, so this one is a finding and must stay visible as one.
+	if out.All[1].Ratio != nil {
+		t.Errorf("ratio of a revenue-less month became a number: %v", *out.All[1].Ratio)
+	}
+	if out.All[1].TariffSen != 50000000 {
+		t.Errorf("tariff: %d", out.All[1].TariffSen)
+	}
+
+	// Not one claim back that month — not zero paid.
+	if out.Claims[0].ClaimSen != nil || out.Claims[0].PaidSen != nil {
+		t.Errorf("claims: %+v", out.Claims[0])
+	}
+	if out.Claims[0].Outstanding != 4203 {
+		t.Errorf("outstanding: %d", out.Claims[0].Outstanding)
+	}
+
+	// An account whose revenue never passed through billing at all: no tariff was measured, so there is no
+	// difference and no ratio. Zero there would claim it was measured and found to be nothing.
+	obat := out.ByAccount.Rows[1]
+	if obat.Mapped || obat.DiffSen != nil || obat.Ratio != nil {
+		t.Errorf("unmapped account: %+v", obat)
+	}
+
+	if !strings.Contains(w.Body.String(), `"rasio":null`) ||
+		!strings.Contains(w.Body.String(), `"klaim_sen":null`) {
+		t.Errorf("nulls not carried through the wire: %s", w.Body)
+	}
+}
+
+func TestBandingAuditNamesTheYear(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = bandingBody
+
+	if w := call(h.bandingBilling, "/x?tahun=2026"); w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+
+	if len(au.events) != 1 {
+		t.Fatalf("audit events: %d", len(au.events))
+	}
+	ev := au.events[0]
+	if ev.Action != PermBandingRead || ev.Detail["tahun"] != "2026" || ev.ResourceID != "banding-billing:2026" {
+		t.Errorf("audit: %+v", ev)
 	}
 }
