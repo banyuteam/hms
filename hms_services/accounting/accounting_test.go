@@ -258,7 +258,7 @@ func TestAgingTypeIsBounded(t *testing.T) {
 }
 
 func TestEveryReportAudits(t *testing.T) {
-	// Seven reports, one audit each, with the action equal to the permission. The integration test catches a
+	// Every endpoint audits once, with the action equal to its permission. The integration test catches a
 	// wrong action too, but only when a database is at hand; this one catches it on every `go test`.
 	//
 	// It is not hypothetical: four of these carried a hand-typed action string with a hyphen after the
@@ -270,25 +270,35 @@ func TestEveryReportAudits(t *testing.T) {
 		_ = rd
 
 		path := strings.TrimPrefix(r.path, "/api/v1/accounting")
+
+		// Keyed on the endpoint, not the permission: the ledger and its account picker share one permission, so
+		// a map keyed on permission silently sends the picker to the ledger's handler, which then refuses for
+		// want of an account_id.
+		bare := r.path
+		if i := strings.Index(bare, "?"); i >= 0 {
+			bare = bare[:i]
+		}
 		fn := map[string]http.HandlerFunc{
-			PermNeracaRead:      h.neraca,
-			PermLabaRugiRead:    h.labaRugi,
-			PermNeracaSaldoRead: h.neracaSaldo,
-			PermNeracaLajurRead: h.neracaLajur,
-			PermCashFlowRead:    h.cashFlow,
-			PermBukuBesarRead:   h.bukuBesar,
-			PermAgingRead:       h.aging,
-		}[r.permission]
+			"/api/v1/accounting/neraca":          h.neraca,
+			"/api/v1/accounting/laba-rugi":       h.labaRugi,
+			"/api/v1/accounting/neraca-saldo":    h.neracaSaldo,
+			"/api/v1/accounting/neraca-lajur":    h.neracaLajur,
+			"/api/v1/accounting/cash-flow":       h.cashFlow,
+			"/api/v1/accounting/buku-besar":      h.bukuBesar,
+			"/api/v1/accounting/buku-besar/akun": h.bukuBesarAkun,
+			"/api/v1/accounting/aging":           h.aging,
+		}[bare]
+		if fn == nil {
+			t.Errorf("%s: no handler in this test; add it", bare)
+			continue
+		}
 
 		if w := call(fn, path); w.Code != http.StatusOK {
-			t.Errorf("%s: status %d: %s", r.permission, w.Code, w.Body)
+			t.Errorf("%s: status %d: %s", bare, w.Code, w.Body)
 			continue
 		}
 		if len(au.events) != 1 || au.events[0].Action != r.permission {
-			t.Errorf("%s: audit %+v", r.permission, au.events)
-		}
-		if au.events[0].Action != r.permission {
-			t.Errorf("%s: audit action and permission differ: %s", r.permission, au.events[0].Action)
+			t.Errorf("%s: audit %+v, want action %s", bare, au.events, r.permission)
 		}
 	}
 }
