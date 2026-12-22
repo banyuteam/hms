@@ -185,6 +185,7 @@ func TestAllRoutesAreRegistered(t *testing.T) {
 		"/api/v1/accounting/buku-besar",
 		"/api/v1/accounting/buku-besar/akun",
 		"/api/v1/accounting/aging",
+		"/api/v1/accounting/akun",
 	} {
 		if _, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, path, nil)); pattern == "" {
 			t.Errorf("%s: not registered", path)
@@ -287,6 +288,7 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/buku-besar":      h.bukuBesar,
 			"/api/v1/accounting/buku-besar/akun": h.bukuBesarAkun,
 			"/api/v1/accounting/aging":           h.aging,
+			"/api/v1/accounting/akun":            h.akun,
 		}[bare]
 		if fn == nil {
 			t.Errorf("%s: no handler in this test; add it", bare)
@@ -356,5 +358,55 @@ func TestBukuBesarAkunListsPostableAccountsOnly(t *testing.T) {
 	}
 	if au.events[0].Detail["report"] != "buku-besar-akun" {
 		t.Errorf("audit detail does not distinguish the picker from the ledger: %+v", au.events[0].Detail)
+	}
+}
+
+func TestAkunIsMasterDataNotAReport(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = `{"jumlah":2,"akun":[
+		{"id":9,"kode":"1.100","nama":"Aktiva Lancar","tipe":"asset","saldo_normal":"debit","depth":1,
+		 "parent_id":null,"is_header":true,"aktif":true,"status_approval":"approved","saldo":0},
+		{"id":3,"kode":"1.110","nama":"Kas Bendahara","tipe":"asset","saldo_normal":"debit","depth":2,
+		 "parent_id":9,"is_header":false,"aktif":true,"status_approval":"approved","saldo":20767215}
+	]}`
+
+	w := call(h.akun, "/x")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	// No year or month is sent upstream. The chart of accounts has no period, and inventing one would be a
+	// parameter the accounting application ignores and a reader here might believe in.
+	if rd.gotPth != "/api/v1/akun" || len(rd.gotQ) != 0 {
+		t.Errorf("upstream call: %s %v", rd.gotPth, rd.gotQ)
+	}
+
+	var out ChartOfAccounts
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Count != 2 || len(out.Accounts) != 2 {
+		t.Fatalf("accounts: %+v", out)
+	}
+
+	// Header rows stay: the chart of accounts is the tree, and leaving them out would hide the structure. That
+	// is the opposite of the ledger's picker, which drops them because their ledger is always empty.
+	if !out.Accounts[0].IsHeader {
+		t.Errorf("header row dropped: %+v", out.Accounts[0])
+	}
+
+	// Digits survive: balances pass through as sent, not through float64.
+	if out.Accounts[1].Balance.String() != "20767215" {
+		t.Errorf("balance changed: %s", out.Accounts[1].Balance)
+	}
+
+	// The trail says how many were read, never which.
+	if len(au.events) != 1 || au.events[0].Action != PermAkunRead || au.events[0].Detail["rows"] != "2" {
+		t.Fatalf("audit: %+v", au.events)
+	}
+	for _, v := range au.events[0].Detail {
+		if strings.Contains(v, "Kas Bendahara") {
+			t.Errorf("audit detail names an account: %+v", au.events[0].Detail)
+		}
 	}
 }

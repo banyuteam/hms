@@ -66,6 +66,10 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 			"penerimaan":[],"pengeluaran":[],"total":{"penerimaan":0,"pengeluaran":0,"net":0},
 			"saldo_awal":0,"saldo_akhir":0}`,
 		"/api/v1/laporan/buku-besar": `{"periode":{"tahun":2026,"bulan":11},"akun":[]}`,
+		"/api/v1/akun": `{"jumlah":1,"akun":[
+			{"id":3,"kode":"1.110","nama":"Kas Bendahara","tipe":"asset","saldo_normal":"debit","depth":2,
+			 "parent_id":9,"is_header":false,"aktif":true,"status_approval":"approved","saldo":0}
+		]}`,
 		"/api/v1/laporan/aging": `{"type":"receivable","rows":[],
 			"grand_total":{"name":"","penjamin":null,"current":0,"b31_60":0,"b61_90":0,"b91_180":0,"over180":0,"total":0},
 			"buckets":{},"as_of_date":"30 September 2026"}`,
@@ -97,6 +101,7 @@ var reports = []report{
 	{"/api/v1/accounting/buku-besar?year=2026&month=11&account_id=3", PermBukuBesarRead},
 	{"/api/v1/accounting/buku-besar/akun?year=2026&month=11", PermBukuBesarRead},
 	{"/api/v1/accounting/aging?type=receivable", PermAgingRead},
+	{"/api/v1/accounting/akun", PermAkunRead},
 }
 
 func TestPGAccountingPermissionsAndAudit(t *testing.T) {

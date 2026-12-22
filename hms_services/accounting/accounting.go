@@ -34,6 +34,7 @@ const (
 	PermCashFlowRead    = "accounting.cash_flow.read"
 	PermBukuBesarRead   = "accounting.buku_besar.read"
 	PermAgingRead       = "accounting.aging.read"
+	PermAkunRead        = "accounting.akun.read"
 )
 
 var Permissions = []iam.PermissionDef{
@@ -44,6 +45,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermCashFlowRead, Description: "View the cash flow statement (Arus Kas)"},
 	{Code: PermBukuBesarRead, Description: "View the general ledger (Buku Besar), one account at a time"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
+	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 }
 
 // Reader is the outward read side (integrations/accounting.Client).
@@ -80,6 +82,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/buku-besar", PermBukuBesarRead, h.bukuBesar)
 	route("GET /api/v1/accounting/buku-besar/akun", PermBukuBesarRead, h.bukuBesarAkun)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
+	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 }
 
 // Period is the report period as the accounting application returns it.
@@ -446,6 +449,60 @@ func (h *Handler) bukuBesarAkun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// ChartAccount is one account in the chart of accounts, as the accounting application's own Daftar Akun screen
+// shows it.
+//
+// Saldo is that application's accounts.current_balance: the all-time balance ON THE ACCOUNT'S NORMAL SIDE, not a
+// signed value and not a period figure. Two things follow, and both matter more than they look:
+//
+//   - Summing it across accounts whose normal sides differ is not lawful. Accumulated depreciation would ADD to
+//     total assets. This list does not add anything up, and must not start.
+//   - It is not a position-report figure. The balance sheet and trial balance read those through a different path
+//     in that application (its decision D37), and the two answer different questions: this one answers "what is
+//     this account's balance now", not "where did it stand at the end of last month".
+type ChartAccount struct {
+	ID             int         `json:"id"`
+	Code           string      `json:"kode"`
+	Name           string      `json:"nama"`
+	Type           string      `json:"tipe"`
+	NormalSide     *string     `json:"saldo_normal"`
+	Depth          int         `json:"depth"`
+	ParentID       *int        `json:"parent_id"`
+	IsHeader       bool        `json:"is_header"`
+	Active         bool        `json:"aktif"`
+	ApprovalStatus string      `json:"status_approval"`
+	Balance        json.Number `json:"saldo"`
+}
+
+// ChartOfAccounts is GET /api/v1/akun upstream: master data, not a report — no period, nothing computed from
+// journals.
+type ChartOfAccounts struct {
+	Count    int            `json:"jumlah"`
+	Accounts []ChartAccount `json:"akun"`
+}
+
+// akun serves the chart of accounts for the Daftar Akun window.
+//
+// Read-only, like everything here. Creating and changing accounts goes through approval_status and
+// pending_changes in the accounting application, and that flow lives in its own screens (ADR-SVC-014 Decision 3).
+//
+// Not a period report, so it does not go through report(): there is no year or month to bound, and passing one
+// would invent a parameter the upstream ignores.
+func (h *Handler) akun(w http.ResponseWriter, r *http.Request) {
+	var out ChartOfAccounts
+	if err := h.reader.Get(r.Context(), "/api/v1/akun", nil, &out); err != nil {
+		h.failed(w, "akun", err)
+		return
+	}
+
+	// How many accounts were read, never which ones: the trail records that someone opened the chart, not what
+	// it said.
+	detail := map[string]string{"report": "akun", "rows": strconv.Itoa(len(out.Accounts))}
+	if h.record(w, r, PermAkunRead, "chart", detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
 }
 
 // aging has no period: it is a position as of a date, not a month's activity.
