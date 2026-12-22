@@ -17,6 +17,7 @@ export const WORKFLOWS = {
   access: 'iam-admin',
   tariffs: 'tariffs',
   accounting: 'accounting',
+  accounts: 'accounting-chart',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;

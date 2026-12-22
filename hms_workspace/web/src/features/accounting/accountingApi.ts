@@ -15,6 +15,7 @@ export const ACCOUNTING_PERMISSIONS = {
   cashFlow: 'accounting.cash_flow.read',
   neracaLajur: 'accounting.neraca_lajur.read',
   bukuBesar: 'accounting.buku_besar.read',
+  akun: 'accounting.akun.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -261,6 +262,35 @@ const ledgerSchema = z.object({
 });
 export type Ledger = z.infer<typeof ledgerSchema>;
 
+/**
+ * One account in the chart of accounts, as the accounting application's own Daftar Akun screen shows it.
+ *
+ * `saldo` is that application's all-time balance ON THE ACCOUNT'S NORMAL SIDE — not a signed value, and not a
+ * period figure. So it must not be summed across accounts whose normal sides differ (accumulated depreciation
+ * would add to total assets), and it is not the number the balance sheet reports: that is read through a
+ * different path for a chosen month. This screen answers "what is this account's balance now".
+ */
+const chartAccount = z.object({
+  id: z.number(),
+  kode: z.string(),
+  nama: z.string(),
+  tipe: z.string(),
+  saldo_normal: z.string().nullable(),
+  depth: z.number(),
+  parent_id: z.number().nullable(),
+  is_header: z.boolean(),
+  aktif: z.boolean(),
+  status_approval: z.string(),
+  saldo: z.number(),
+});
+export type ChartAccount = z.infer<typeof chartAccount>;
+
+const chartOfAccountsSchema = z.object({
+  jumlah: z.number(),
+  akun: z.array(chartAccount),
+});
+export type ChartOfAccounts = z.infer<typeof chartOfAccountsSchema>;
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ApiError(502, 'BAD_SHAPE');
@@ -296,4 +326,7 @@ export async function getLedger(year: number, month: number, accountId: number):
     ledgerSchema,
     await liveGet('/accounting/buku-besar', { year, month, account_id: accountId }),
   );
+}
+export async function getChartOfAccounts(): Promise<ChartOfAccounts> {
+  return parse(chartOfAccountsSchema, await liveGet('/accounting/akun'));
 }

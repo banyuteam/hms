@@ -35,6 +35,7 @@ export function Home() {
   const canNeraca = usePermission(ACCOUNTING_PERMISSIONS.neraca);
   const canLabaRugi = usePermission(ACCOUNTING_PERMISSIONS.labaRugi);
   const canAccounting = canNeraca || canLabaRugi;
+  const canChart = usePermission(ACCOUNTING_PERMISSIONS.akun);
 
   return (
     <div className="@container">
@@ -95,7 +96,7 @@ export function Home() {
           </ul>
         </section>
 
-        {(canReadTariffs || canAccounting) && (
+        {(canReadTariffs || canAccounting || canChart) && (
           <section aria-labelledby="home-finance">
             <h2 id="home-finance" className={overline}>
               {t('tariff.home.section')}
@@ -119,6 +120,16 @@ export function Home() {
                   description={t('accounting.home.desc')}
                   verb={t('accounting.home.open')}
                   onOpen={() => open('accounting')}
+                />
+              )}
+              {canChart && (
+                <ModuleCard
+                  icon={windowIcon('accounting-chart')}
+                  layout="row"
+                  title={t('chart.title')}
+                  description={t('chart.home.desc')}
+                  verb={t('chart.home.open')}
+                  onOpen={() => open('accounting-chart')}
                 />
               )}
             </div>
