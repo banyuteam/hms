@@ -168,7 +168,7 @@ func TestFailsClosedWhenAuditFails(t *testing.T) {
 	}
 }
 
-func TestAllSevenRoutesAreRegistered(t *testing.T) {
+func TestAllRoutesAreRegistered(t *testing.T) {
 	// This proves the routes exist, not that each carries the right permission: RequirePermission calls
 	// svc.Authorize, which needs a database. The permission check belongs to the PostgreSQL integration tests
 	// (ADR-SVC-014, still open).
@@ -183,6 +183,7 @@ func TestAllSevenRoutesAreRegistered(t *testing.T) {
 		"/api/v1/accounting/neraca-lajur",
 		"/api/v1/accounting/cash-flow",
 		"/api/v1/accounting/buku-besar",
+		"/api/v1/accounting/buku-besar/akun",
 		"/api/v1/accounting/aging",
 	} {
 		if _, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, path, nil)); pattern == "" {
@@ -289,5 +290,61 @@ func TestEveryReportAudits(t *testing.T) {
 		if au.events[0].Action != r.permission {
 			t.Errorf("%s: audit action and permission differ: %s", r.permission, au.events[0].Action)
 		}
+	}
+}
+
+// trialBalanceBody has one postable account and one group row.
+const trialBalanceBody = `{
+  "periode": {"tahun": 2026, "bulan": 11},
+  "data": {
+    "rows": [
+      {"account_id": 3, "code": "1.110", "name": "Kas Bendahara", "type": "asset", "normal_side": "debit",
+       "is_header": false, "depth": 2, "parent_id": 9, "opening_balance": 0, "debit_amount": 0,
+       "credit_amount": 0, "closing_balance": 0, "subtotal_turunan": false, "subtotal_campuran": false},
+      {"account_id": 9, "code": "1.100", "name": "Aktiva Lancar", "type": "asset", "normal_side": "debit",
+       "is_header": true, "depth": 1, "parent_id": null, "opening_balance": 0, "debit_amount": 0,
+       "credit_amount": 0, "closing_balance": 0, "subtotal_turunan": true, "subtotal_campuran": false}
+    ],
+    "total_debit": 0, "total_credit": 0, "is_balanced": true, "period_year": 2026, "period_month": 11
+  }
+}`
+
+func TestBukuBesarAkunListsPostableAccountsOnly(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = trialBalanceBody
+
+	w := call(h.bukuBesarAkun, "/x?year=2026&month=11")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	// The list is composed from the trial balance, because the accounting application has no account-list
+	// endpoint and the ledger refuses a request that does not name an account.
+	if rd.gotPth != "/api/v1/laporan/neraca-saldo" {
+		t.Errorf("upstream path: %s", rd.gotPth)
+	}
+
+	var out LedgerAccounts
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// A group row carries no postings of its own, so its ledger is always empty: offering it would be offering a
+	// dead end.
+	if len(out.Accounts) != 1 || out.Accounts[0].ID != 3 || out.Accounts[0].Code != "1.110" {
+		t.Fatalf("accounts: %+v", out.Accounts)
+	}
+
+	// Names only. A picker that carried balances would be a second trial balance behind the ledger's permission.
+	if strings.Contains(w.Body.String(), "closing_balance") || strings.Contains(w.Body.String(), "saldo") {
+		t.Errorf("picker carries figures: %s", w.Body)
+	}
+
+	// Audited under the ledger's own action, with the detail saying which of the two reads it was.
+	if len(au.events) != 1 || au.events[0].Action != PermBukuBesarRead {
+		t.Fatalf("audit: %+v", au.events)
+	}
+	if au.events[0].Detail["report"] != "buku-besar-akun" {
+		t.Errorf("audit detail does not distinguish the picker from the ledger: %+v", au.events[0].Detail)
 	}
 }

@@ -78,6 +78,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/neraca-lajur", PermNeracaLajurRead, h.neracaLajur)
 	route("GET /api/v1/accounting/cash-flow", PermCashFlowRead, h.cashFlow)
 	route("GET /api/v1/accounting/buku-besar", PermBukuBesarRead, h.bukuBesar)
+	route("GET /api/v1/accounting/buku-besar/akun", PermBukuBesarRead, h.bukuBesarAkun)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 }
 
@@ -392,6 +393,59 @@ func (h *Handler) bukuBesar(w http.ResponseWriter, r *http.Request) {
 	if h.report(w, r, "/api/v1/laporan/buku-besar", "buku-besar", PermBukuBesarRead, &out, extra) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
+}
+
+// LedgerAccountOption is one choice in the ledger's account picker: enough to name an account and ask for it,
+// and nothing more. No balances — the picker is a list of names, not a report.
+type LedgerAccountOption struct {
+	ID   int    `json:"id"`
+	Code string `json:"kode"`
+	Name string `json:"nama"`
+}
+
+// LedgerAccounts answers "which accounts can I open the ledger for in this month".
+type LedgerAccounts struct {
+	Period   Period                `json:"periode"`
+	Accounts []LedgerAccountOption `json:"akun"`
+}
+
+// bukuBesarAkun lists the accounts the ledger can be opened for, guarded by the ledger's own permission.
+//
+// There is no account-list endpoint in the accounting application, and the ledger is useless without one: it
+// refuses a request that does not name an account, and nobody knows account ids by heart. Three ways out were
+// considered.
+//
+// The workspace could read the trial balance itself and build the list from it. That breaks on the permission
+// split this module is built around: someone holding accounting.buku_besar.read and nothing else would be
+// refused the trial balance, and the picker would be empty for exactly the person entitled to use it.
+//
+// The accounting application could grow an endpoint of its own. Cleanest in the abstract, but it adds a contract
+// in two projects for a list that is already available.
+//
+// So hms_services composes it: the trial balance read with the service token it already holds, reduced to code
+// and name, served under the ledger's permission. This is a resource with no counterpart upstream, which is a
+// thing to do deliberately and write down rather than slip in — recorded in ADR-SVC-014.
+//
+// Taking it from the period's trial balance rather than a global chart of accounts is also the better answer:
+// the list then holds only accounts that exist in the books for that month, so the picker cannot offer one that
+// is certain to come back empty.
+func (h *Handler) bukuBesarAkun(w http.ResponseWriter, r *http.Request) {
+	var tb TrialBalance
+	if !h.report(w, r, "/api/v1/laporan/neraca-saldo", "buku-besar-akun", PermBukuBesarRead, &tb, nil) {
+		return
+	}
+
+	out := LedgerAccounts{Period: tb.Period, Accounts: make([]LedgerAccountOption, 0, len(tb.Data.Rows))}
+	for _, row := range tb.Data.Rows {
+		// Group rows carry no postings of their own, so their ledger is always empty. Offering them would be
+		// offering a dead end.
+		if row.IsHeader {
+			continue
+		}
+		out.Accounts = append(out.Accounts, LedgerAccountOption{ID: row.AccountID, Code: row.Code, Name: row.Name})
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 // aging has no period: it is a position as of a date, not a month's activity.

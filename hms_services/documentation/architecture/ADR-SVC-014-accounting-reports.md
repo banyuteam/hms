@@ -104,6 +104,24 @@ Whatever is decided here becomes the pattern the next outward integration copies
     sign-in from working. Timeout is `ACCOUNTING_API_TIMEOUT_SECONDS`, 1–30, default 5 — the same default as
     `LEGACY_DB_TIMEOUT_SECONDS`.
 
+12. **One composed resource: the ledger's account picker** (owner agreed 2026-12-22).
+    `GET /api/v1/accounting/buku-besar/akun` has no counterpart in the accounting application. It reads that
+    application's trial balance with the service token, keeps only the accounts that can carry postings, and
+    returns code and name — no figures. It is guarded by `accounting.buku_besar.read`, not by the trial
+    balance's permission.
+
+    The ledger needs it: it refuses a request that does not name an account (Decision 9), and nobody knows
+    account ids by heart. Two other routes were considered and set aside. Having the workspace read the trial
+    balance itself breaks on the permission split this module is built around — someone holding
+    `accounting.buku_besar.read` and nothing else would be refused the trial balance, so the picker would be
+    empty for exactly the person entitled to use it. Adding an endpoint to the accounting application is
+    cleanest in the abstract but puts a new contract in two projects for a list that already exists.
+
+    Composing a resource that the upstream does not have is a thing to do deliberately rather than quietly, so
+    it is written down here. Taking the list from the period's trial balance rather than a global chart of
+    accounts is also the better answer on its own: the picker then offers only accounts that exist in the books
+    for that month, and cannot propose one that is certain to come back empty.
+
 ## Alternatives considered
 
 - **Rewrite accounting in Go under schema `finance`.** The cleanest end state and the one `finance_engine/README.md`

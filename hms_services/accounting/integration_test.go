@@ -95,6 +95,7 @@ var reports = []report{
 	{"/api/v1/accounting/neraca-lajur?year=2026&month=11", PermNeracaLajurRead},
 	{"/api/v1/accounting/cash-flow?year=2026&month=11", PermCashFlowRead},
 	{"/api/v1/accounting/buku-besar?year=2026&month=11&account_id=3", PermBukuBesarRead},
+	{"/api/v1/accounting/buku-besar/akun?year=2026&month=11", PermBukuBesarRead},
 	{"/api/v1/accounting/aging?type=receivable", PermAgingRead},
 }
 
@@ -227,8 +228,15 @@ func TestPGAccountingPermissionsAndAudit(t *testing.T) {
 
 	// A second session holding every permission reads all seven, and each leaves its own action.
 	user2, c2 := signIn("ACCB" + tag)
+	// Deduplicated: two endpoints share the ledger's permission — the ledger itself and the account picker it
+	// needs — and role_permissions is keyed on (role, permission), so granting it twice is a constraint error.
 	all := make([]string, 0, len(reports))
+	seen := map[string]bool{}
 	for _, r := range reports {
+		if seen[r.permission] {
+			continue
+		}
+		seen[r.permission] = true
 		all = append(all, r.permission)
 	}
 	grant(user2, all...)
