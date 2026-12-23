@@ -129,6 +129,7 @@
   "billingReg.detail.source": "Rincian ini dibaca dari Khanza — keadaan sekarang, bukan isi nota yang tercetak. Keduanya bisa berbeda kalau billing disunting setelah notanya dicetak.",
   "billingReg.detail.notaTariff": "Tarif nota:",
   "billingReg.detail.liveTotal": "Total rincian Khanza:",
+  "billingReg.detail.unreadable": "Total rincian tidak bisa dibandingkan: angkanya datang dalam bentuk yang tidak dikenali.",
   "billingReg.detail.differs": "Berbeda {amount} dari tarif notanya. Itu bukan kekeliruan dengan sendirinya: nota tercetak dibekukan saat impor, rincian ini dibaca sekarang.",
   "banding.title": "Banding Billing",
   "banding.title.dock": "Banding",

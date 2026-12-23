@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { senFromDecimal } from './BillingWindow';
+import { rupiahFromSen, senFromDecimal } from './money';
 
 /**
  * Daftar Billing prints the nota's tariff in sen and the Khanza detail's total as a decimal string, and the two
@@ -27,5 +27,17 @@ describe('senFromDecimal', () => {
     for (const bad of ['', '—', '1,234.00', '1.234', 'abc', '1e3', '.5']) {
       expect(senFromDecimal(bad)).toBeNull();
     }
+  });
+});
+
+describe('rupiahFromSen', () => {
+  it('converts without dividing by 100', () => {
+    // The amounts are carried as integer sen so that nothing on the path can round them; `sen / 100` at the
+    // last step would hand that guarantee back to binary floating point.
+    expect(rupiahFromSen(11775517200, 'id')).toBe('117.755.172,00');
+    expect(rupiahFromSen(1, 'id')).toBe('0,01');
+    expect(rupiahFromSen(-250, 'id')).toBe('-2,50');
+    expect(rupiahFromSen(0, 'id')).toBe('0,00');
+    expect(rupiahFromSen(123456789, 'en')).toBe('1,234,567.89');
   });
 });

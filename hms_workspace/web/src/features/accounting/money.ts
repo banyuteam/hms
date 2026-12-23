@@ -24,3 +24,17 @@ export function rupiahFromSen(sen: number, locale: string): string {
   const grouped = new Intl.NumberFormat(tag, { maximumFractionDigits: 0 }).format(whole);
   return `${negative ? '-' : ''}${grouped}${decimal}${String(cents).padStart(2, '0')}`;
 }
+
+/**
+ * A decimal amount from clinical ("1234.50") as an exact number of sen, or null when the text is not an amount.
+ *
+ * Read from the digits rather than multiplied: `Number('1234.35') * 100` is 123434.99999999999, which is the
+ * same mistake `rupiahFromSen` refuses to make at the other end of the same screen. null rather than a guess —
+ * a comparison made on a misread number is worse than no comparison, because it looks like a finding.
+ */
+export function senFromDecimal(value: string): number | null {
+  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (m === null) return null;
+  const sen = Number(m[2]) * 100 + Number(((m[3] ?? '') + '00').slice(0, 2));
+  return m[1] === '-' ? -sen : sen;
+}

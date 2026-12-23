@@ -278,17 +278,7 @@ describe('BillingWindow claim columns', () => {
   });
 });
 
-describe('rupiahFromSen', () => {
-  it('converts without dividing by 100', () => {
-    // The amounts are carried as integer sen so that nothing on the path can round them; `sen / 100` at the
-    // last step would hand that guarantee back to binary floating point.
-    expect(rupiahFromSen(11775517200, 'id')).toBe('117.755.172,00');
-    expect(rupiahFromSen(1, 'id')).toBe('0,01');
-    expect(rupiahFromSen(-250, 'id')).toBe('-2,50');
-    expect(rupiahFromSen(0, 'id')).toBe('0,00');
-    expect(rupiahFromSen(123456789, 'en')).toBe('1,234,567.89');
-  });
-
+describe('BillingWindow charge detail', () => {
   it('opens the detail under a heading that names its source', async () => {
     vi.stubEnv('VITE_DATA_SOURCE', 'bff');
     serve();

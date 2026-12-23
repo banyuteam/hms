@@ -5,7 +5,7 @@ import { formStyles } from '@/components/formStyles';
 import { ErrorState, LoadingState } from '@/components/QueryState';
 import { BillCharges } from '@/features/emr/components/BillCharges';
 import { useResource } from '@/lib/resource';
-import { rupiahFromSen } from './money';
+import { rupiahFromSen, senFromDecimal } from './money';
 import { useI18n } from '@/locales/I18nProvider';
 import { usePermission } from '@/state/auth';
 import {
@@ -347,6 +347,11 @@ function Row({ nota }: { nota: BillingNota }) {
 function Rincian({ nota }: { nota: BillingNota }) {
   const { t, locale } = useI18n();
   const allowed = usePermission('billing.read');
+
+  // BillCharges di bawah memanggil useBill lagi untuk no_rawat yang sama, dan itu BUKAN dua permintaan:
+  // useResource berkunci pada emrKeys.bill(norawat), jadi yang kedua membaca cache yang sama. Jangan
+  // "memperbaikinya" dengan mengoper bill lewat prop — BillCharges dipakai juga di tempat lain dan harus
+  // tetap bisa berdiri sendiri.
   const bill = useBill(nota.no_rawat, isLiveApi() && allowed);
 
   const liveSen = bill.data ? senFromDecimal(bill.data.total) : null;
@@ -362,10 +367,18 @@ function Rincian({ nota }: { nota: BillingNota }) {
         <span>
           {t('billingReg.detail.notaTariff')} <Sen value={nota.tarif_sen} />
         </span>
-        {liveSen !== null && (
+        {/*
+          Kalau totalnya datang dalam bentuk yang tidak terbaca sebagai angka, senFromDecimal menolak
+          menebaknya. Yang muncul keterangannya, bukan baris yang hilang begitu saja — baris yang lenyap
+          terbaca sebagai rincian yang gagal dimuat, padahal yang terjadi perbandingannya yang tidak
+          dilakukan.
+        */}
+        {liveSen !== null ? (
           <span>
             {t('billingReg.detail.liveTotal')} <Sen value={liveSen} />
           </span>
+        ) : (
+          bill.data && <span className="text-ink-muted">{t('billingReg.detail.unreadable')}</span>
         )}
       </p>
 
@@ -380,20 +393,6 @@ function Rincian({ nota }: { nota: BillingNota }) {
       <BillCharges norawat={nota.no_rawat} />
     </div>
   );
-}
-
-/**
- * A decimal amount from clinical ("1234.50") as an exact number of sen, or null when the text is not an amount.
- *
- * Read from the digits rather than multiplied: `Number('1234.35') * 100` is 123434.99999999999, which is the
- * same mistake `rupiahFromSen` refuses to make at the other end of the same screen. null rather than a guess —
- * a comparison made on a misread number is worse than no comparison, because it looks like a finding.
- */
-export function senFromDecimal(value: string): number | null {
-  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
-  if (m === null) return null;
-  const sen = Number(m[2]) * 100 + Number(((m[3] ?? '') + '00').slice(0, 2));
-  return m[1] === '-' ? -sen : sen;
 }
 
 /** The finding kinds that have a translation. Anything else is shown as it arrived rather than as a missing key. */
