@@ -419,10 +419,10 @@ const billingBody = `{
   "jumlah": 2, "halaman": 1, "per_halaman": 25, "total_tarif_sen": 3000000,
   "baris": [
     {"id":1,"periode":"2026-11","no_rawat":"2026/11/16/000002","no_nota":"NOTA-2","tgl_nota":"2026-11-16",
-     "penjamin":{"kode":"BPJ","nama":"BPJS KESEHATAN"},"jenis":"Ranap","tarif_sen":2000000,
+     "penjamin":{"kode":"BPJ","nama":"BPJS KESEHATAN","bpjs":true},"jenis":"Ranap","tarif_sen":2000000,
      "klaim_sen":1800000,"bayar_sen":1700000,"sep_jumlah":2,"penjaga_lolos":true,"temuan":[]},
     {"id":2,"periode":"2026-11","no_rawat":"2026/11/15/000001","no_nota":null,"tgl_nota":"2026-11-15",
-     "penjamin":{"kode":"BPJ","nama":"BPJS KESEHATAN"},"jenis":"Ralan","tarif_sen":1000000,
+     "penjamin":{"kode":"UMU","nama":"UMUM","bpjs":false},"jenis":"Ralan","tarif_sen":1000000,
      "klaim_sen":null,"bayar_sen":null,"sep_jumlah":1,"penjaga_lolos":true,"temuan":["nota_tercetak_ganda"]}
   ]
 }`
@@ -699,5 +699,36 @@ func TestBandingAuditNamesTheYear(t *testing.T) {
 	ev := au.events[0]
 	if ev.Action != PermBandingRead || ev.Detail["tahun"] != "2026" || ev.ResourceID != "banding-billing:2026" {
 		t.Errorf("audit: %+v", ev)
+	}
+}
+
+func TestBillingPayerSaysWhetherItIsBPJS(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = billingBody
+
+	w := call(h.billing, "/x")
+	var out BillingList
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// Both notas have no claim back, and both carry null — what tells the two apart is this flag, not the
+	// amount. Without it an empty cell means "not one claim has come back" and "there will never be a claim"
+	// at the same time.
+	if !out.Rows[0].Payer.BPJS {
+		t.Errorf("BPJ nota not marked as BPJS: %+v", out.Rows[0].Payer)
+	}
+	if out.Rows[1].Payer.BPJS {
+		t.Errorf("self-paying nota marked as BPJS: %+v", out.Rows[1].Payer)
+	}
+	if out.Rows[0].ClaimSen != nil || out.Rows[1].ClaimSen != nil {
+		t.Error("both claims should still be null")
+	}
+
+	// The decision travels; the code behind it is not re-derived here. Nothing in this module may compare
+	// the payer code itself — the constant for it lives in the accounting application, twice already.
+	if !strings.Contains(w.Body.String(), `"bpjs":true`) ||
+		!strings.Contains(w.Body.String(), `"bpjs":false`) {
+		t.Errorf("flag not carried through the wire: %s", w.Body)
 	}
 }

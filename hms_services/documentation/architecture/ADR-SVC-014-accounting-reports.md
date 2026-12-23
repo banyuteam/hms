@@ -150,6 +150,13 @@ Whatever is decided here becomes the pattern the next outward integration copies
     nota carries its tariff twice (November 2026: 10 notas, Rp 117.755.172); an overstated total is worse than
     no total, and both cases print a dash.
 
+    *The payer says whether it is BPJS* (added 2026-12-23). `penjamin.bpjs` is a decision taken upstream,
+    not a code for this module to interpret, and nothing here may compare `penjamin.kode` itself — the
+    constant for it lives in the accounting application, already duplicated twice there. It exists because
+    an empty claim cell otherwise means two different things at once: "not one claim has come back" for a
+    BPJS nota, and "there will never be a claim" for a patient who paid their own bill. A client must blank
+    the claim columns for a non-BPJS nota rather than print the same dash it uses for an outstanding one.
+
     `tarif_sen` is the hospital's tariff, which is neither revenue nor claim: for BPJS patients it measured
     1,55x the claim value the ledger recognises over Jan–Nov 2026. The gap is hospital tariff against INA-CBG
     package. It is not a shortfall and no label in any client may call it one.

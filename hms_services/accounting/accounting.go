@@ -512,11 +512,20 @@ func (h *Handler) akun(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// BillingPayer names the guarantor on a nota. Both halves are nullable upstream: a nota imported before the
+// BillingPayer names the guarantor on a nota. Code and Name are nullable upstream: a nota imported before the
 // payer table was complete carries neither.
+//
+// BPJS arrives as a decision, not as a code to interpret. The rule is trivial upstream — kd_pj 'BPJ' — but it
+// belongs to the accounting application, whose constant for it already exists in two places there; a third
+// copy here would make that worse. Nothing in this module should compare the payer code itself.
+//
+// Without it, an empty claim cell means two different things at once: "not one claim has come back" for a
+// BPJS nota, and "there will never be a claim" for a patient who paid their own bill. A reader cannot tell
+// them apart, and anyone counting outstanding claims off that screen gets a number far too large.
 type BillingPayer struct {
 	Code *string `json:"kode"`
 	Name *string `json:"nama"`
+	BPJS bool    `json:"bpjs"`
 }
 
 // BillingNota is one billing nota in the register.
