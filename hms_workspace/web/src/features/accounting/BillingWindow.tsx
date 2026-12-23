@@ -1,7 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useBill } from '@/api/hooks';
 import { isLiveApi } from '@/api/liveApi';
 import { formStyles } from '@/components/formStyles';
 import { ErrorState, LoadingState } from '@/components/QueryState';
+import { BillCharges } from '@/features/emr/components/BillCharges';
 import { useResource } from '@/lib/resource';
 import { rupiahFromSen } from './money';
 import { useI18n } from '@/locales/I18nProvider';
@@ -241,33 +243,55 @@ export function BillingWindow() {
 
 function Row({ nota }: { nota: BillingNota }) {
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+
+  // The detail is a different permission from the register: this row shows what a visit was billed, the
+  // detail shows what the patient was given. Someone who may read totals is not by that fact someone who
+  // may read a drug list, so the control is not offered without it rather than opening on a refusal.
+  const canDetail = usePermission('billing.read');
 
   return (
-    <tr className="border-b border-line">
-      <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">{nota.tgl_nota ?? ''}</td>
-      <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">
-        {nota.no_rawat}
-        {/*
+    <>
+      <tr className="border-b border-line">
+        <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">
+          {nota.tgl_nota ?? ''}
+        </td>
+        <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">
+          {canDetail ? (
+            <button
+              type="button"
+              className={encounterButton}
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {nota.no_rawat}
+            </button>
+          ) : (
+            nota.no_rawat
+          )}
+          {/*
           Findings are shown by name, not as a count: the name is what decides what to do about it. A nota
           printed twice has to be split; a subtotal that no longer matches means the detail changed after
           printing.
         */}
-        {nota.temuan.length > 0 && (
-          <span className="ml-8 text-ink-muted">
-            {nota.temuan
-              .map((kind) => (TEMUAN.has(kind) ? t(`billingReg.temuan.${kind}`) : kind))
-              .join(', ')}
-          </span>
-        )}
-      </td>
-      <td className="py-4 pr-8 align-top whitespace-nowrap text-ink-muted">{nota.no_nota ?? ''}</td>
-      <td className="py-4 pr-8 align-top">{nota.penjamin.nama ?? nota.penjamin.kode ?? ''}</td>
-      <td className="py-4 pr-8 align-top text-ink-muted">{nota.jenis ?? ''}</td>
-      <td className="py-4 pr-8 text-right align-top tabular-nums">{nota.sep_jumlah}</td>
-      <td className="py-4 pr-8 text-right align-top tabular-nums">
-        <Sen value={nota.tarif_sen} />
-      </td>
-      {/*
+          {nota.temuan.length > 0 && (
+            <span className="ml-8 text-ink-muted">
+              {nota.temuan
+                .map((kind) => (TEMUAN.has(kind) ? t(`billingReg.temuan.${kind}`) : kind))
+                .join(', ')}
+            </span>
+          )}
+        </td>
+        <td className="py-4 pr-8 align-top whitespace-nowrap text-ink-muted">
+          {nota.no_nota ?? ''}
+        </td>
+        <td className="py-4 pr-8 align-top">{nota.penjamin.nama ?? nota.penjamin.kode ?? ''}</td>
+        <td className="py-4 pr-8 align-top text-ink-muted">{nota.jenis ?? ''}</td>
+        <td className="py-4 pr-8 text-right align-top tabular-nums">{nota.sep_jumlah}</td>
+        <td className="py-4 pr-8 text-right align-top tabular-nums">
+          <Sen value={nota.tarif_sen} />
+        </td>
+        {/*
         Three states, and only two of them have ever been distinguishable from a number.
 
         A figure: claims have come back. A dash: NOT ONE has come back — 19,9% of 2026 BPJS notas, and a zero
@@ -277,26 +301,99 @@ function Row({ nota }: { nota: BillingNota }) {
         Before `penjamin.bpjs` the last two printed the same dash, so the question the register is most
         useful for — which BPJS notas are still outstanding — could not be answered by looking at it.
       */}
-      <td className="py-4 pr-8 text-right align-top tabular-nums">
-        {!nota.penjamin.bpjs ? (
-          ''
-        ) : nota.klaim_sen === null ? (
-          t('accounting.noAmount')
-        ) : (
-          <Sen value={nota.klaim_sen} />
-        )}
-      </td>
-      <td className="py-4 text-right align-top tabular-nums">
-        {!nota.penjamin.bpjs ? (
-          ''
-        ) : nota.bayar_sen === null ? (
-          t('accounting.noAmount')
-        ) : (
-          <Sen value={nota.bayar_sen} />
-        )}
-      </td>
-    </tr>
+        <td className="py-4 pr-8 text-right align-top tabular-nums">
+          {!nota.penjamin.bpjs ? (
+            ''
+          ) : nota.klaim_sen === null ? (
+            t('accounting.noAmount')
+          ) : (
+            <Sen value={nota.klaim_sen} />
+          )}
+        </td>
+        <td className="py-4 text-right align-top tabular-nums">
+          {!nota.penjamin.bpjs ? (
+            ''
+          ) : nota.bayar_sen === null ? (
+            t('accounting.noAmount')
+          ) : (
+            <Sen value={nota.bayar_sen} />
+          )}
+        </td>
+      </tr>
+      {open && (
+        <tr className="border-b border-line">
+          <td colSpan={9} className="py-8">
+            <Rincian nota={nota} />
+          </td>
+        </tr>
+      )}
+    </>
   );
+}
+
+/**
+ * The charge detail of one nota — read LIVE from Khanza through clinical, NOT from the nota this row came from.
+ *
+ * The two are different artefacts and the screen says so rather than hiding it. `billing_rows` in the accounting
+ * application is a snapshot frozen at import, and it exists because Khanza's `billing` was proven to change after
+ * the nota was printed: nota 2025/08/20/000164 had `administrasi RI` zeroed and `Ganti Balut / Verband Besar`
+ * raised in quantity without its amount, two edits after printing in one nota. So the row's tariff and this
+ * total CAN disagree, and a detail that quietly reported one under the heading of the other would be the exact
+ * failure the snapshot was built to prevent.
+ *
+ * Both numbers are therefore printed side by side, and a difference is shown rather than reconciled. How often
+ * it happens is not known yet; this is also how it starts being counted.
+ */
+function Rincian({ nota }: { nota: BillingNota }) {
+  const { t, locale } = useI18n();
+  const allowed = usePermission('billing.read');
+  const bill = useBill(nota.no_rawat, isLiveApi() && allowed);
+
+  const liveSen = bill.data ? senFromDecimal(bill.data.total) : null;
+  const differs = liveSen !== null && liveSen !== nota.tarif_sen;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <p className="type-caption m-0 max-w-[80ch] text-ink-muted">
+        {t('billingReg.detail.source')}
+      </p>
+
+      <p className="type-body m-0 flex flex-wrap gap-x-24 gap-y-4 tabular-nums">
+        <span>
+          {t('billingReg.detail.notaTariff')} <Sen value={nota.tarif_sen} />
+        </span>
+        {liveSen !== null && (
+          <span>
+            {t('billingReg.detail.liveTotal')} <Sen value={liveSen} />
+          </span>
+        )}
+      </p>
+
+      {differs && (
+        <p className="type-caption m-0 max-w-[80ch] font-semibold" role="note">
+          {t('billingReg.detail.differs', {
+            amount: rupiahFromSen(liveSen - nota.tarif_sen, locale),
+          })}
+        </p>
+      )}
+
+      <BillCharges norawat={nota.no_rawat} />
+    </div>
+  );
+}
+
+/**
+ * A decimal amount from clinical ("1234.50") as an exact number of sen, or null when the text is not an amount.
+ *
+ * Read from the digits rather than multiplied: `Number('1234.35') * 100` is 123434.99999999999, which is the
+ * same mistake `rupiahFromSen` refuses to make at the other end of the same screen. null rather than a guess —
+ * a comparison made on a misread number is worse than no comparison, because it looks like a finding.
+ */
+export function senFromDecimal(value: string): number | null {
+  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (m === null) return null;
+  const sen = Number(m[2]) * 100 + Number(((m[3] ?? '') + '00').slice(0, 2));
+  return m[1] === '-' ? -sen : sen;
 }
 
 /** The finding kinds that have a translation. Anything else is shown as it arrived rather than as a missing key. */
@@ -306,6 +403,10 @@ function Sen({ value }: { value: number }) {
   const { locale } = useI18n();
   return <>{rupiahFromSen(value, locale)}</>;
 }
+
+const encounterButton =
+  'cursor-pointer border-0 bg-transparent p-0 text-left tabular-nums underline ' +
+  'decoration-dotted underline-offset-4';
 
 const pagingButton =
   'type-body cursor-pointer rounded-sm border border-line bg-transparent px-12 py-4 text-ink-secondary ' +

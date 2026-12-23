@@ -54,12 +54,55 @@ const page1 = {
   ],
 };
 
+/**
+ * The charge detail of nota 2026/11/16/000002 as clinical returns it, totalling Rp 1.950.000,00 against the
+ * register's tariff of Rp 2.000.000,00 for the same nota. Fifty thousand apart on purpose: the printed nota is
+ * frozen at import and this is read live, so the two are allowed to disagree and the screen has to say so.
+ */
+const encounterBill = {
+  encounter_number: '2026/11/16/000002',
+  currency: 'IDR',
+  basis: 'recorded_charges',
+  care_setting: 'inpatient',
+  groups: [
+    {
+      category: 'registration',
+      legacy_category: 'Registrasi',
+      subtotal: '1950000.00',
+      lines: [
+        {
+          code: 'REG',
+          label: 'Registrasi',
+          quantity: '1',
+          unit_price: '1950000.00',
+          additional: '0.00',
+          amount: '1950000.00',
+          rate_percent: null,
+          tariff: null,
+          tariff_matches: null,
+        },
+      ],
+    },
+  ],
+  total: '1950000.00',
+  saved_bill: null,
+  payments: [],
+  receivable: null,
+  truncated: [],
+};
+
 let fetchMock: ReturnType<typeof vi.fn>;
 
-/** Answers the two endpoints by path; the list body can be swapped per test. */
-function serve(list: unknown = page1) {
+/** Answers the three endpoints by path; the list and the bill can be swapped per test. */
+function serve(list: unknown = page1, bill: unknown = encounterBill) {
   fetchMock.mockImplementation((url: string) =>
-    Promise.resolve(url.includes('/billing/pilihan') ? ok(filters) : ok(list)),
+    Promise.resolve(
+      url.includes('/billing/pilihan')
+        ? ok(filters)
+        : url.includes('/encounters/')
+          ? ok(bill)
+          : ok(list),
+    ),
   );
 }
 
@@ -244,5 +287,33 @@ describe('rupiahFromSen', () => {
     expect(rupiahFromSen(-250, 'id')).toBe('-2,50');
     expect(rupiahFromSen(0, 'id')).toBe('0,00');
     expect(rupiahFromSen(123456789, 'en')).toBe('1,234,567.89');
+  });
+
+  it('opens the detail under a heading that names its source', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    serve();
+    show(['accounting.billing.read', 'billing.read']);
+
+    await userEvent.click(await screen.findByRole('button', { name: '2026/11/16/000002' }));
+
+    // The register's tariff comes from the snapshot frozen at import; the detail is read from Khanza now. The
+    // heading says which is which, and the row's own tariff is printed beside it — showing one under the
+    // heading of the other is the failure the snapshot was built to prevent.
+    expect(screen.getByText(/read from Khanza/)).toBeInTheDocument();
+    expect(screen.getByText(/Nota tariff:/)).toHaveTextContent(rupiahFromSen(200000000, 'en'));
+  });
+
+  it('does not offer the detail without billing.read', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    serve();
+    show(['accounting.billing.read']);
+
+    // Reading totals is not by itself leave to read a drug list, so the control is absent rather than
+    // present and refused.
+    await screen.findByText('2026/11/16/000002');
+    expect(screen.queryByRole('button', { name: '2026/11/16/000002' })).toBeNull();
+    expect(
+      fetchMock.mock.calls.map((c) => String(c[0])).some((u) => u.includes('/encounters/')),
+    ).toBe(false);
   });
 });
