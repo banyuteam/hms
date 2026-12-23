@@ -114,6 +114,34 @@ terlindungi. Karena hms_services kini membaca produksi, syaratnya mengikat:
   untuk bekerja; HMS menumpang membaca.
 - Waktu pengamatan bukan waktu kejadian bisnisnya.
 
+**Keadaan sebenarnya, 23 Desember 2026.** Dari lima syarat di atas, baru yang
+terakhir dan separuh yang pertama terpenuhi. Akun yang dipakai `api`@`%` dengan
+`GRANT SELECT ON *.*`:
+
+| Syarat | Keadaan |
+|---|---|
+| Tidak bisa menulis | **terpenuhi** — tidak ada INSERT/UPDATE/DELETE/DDL |
+| Terbatas satu database | belum — `*.*` mencakup seluruh server, `mysql` termasuk |
+| Terbatas satu host | belum — `%` berarti dari mana saja di jaringan |
+| Identitas terpisah | belum — `api` dipakai bersama integrasi lain |
+| `LEGACY_DB_MAX_CONNS` kecil | terpenuhi — 5 |
+
+Yang tertutup adalah bahaya terbesarnya: HMS tidak bisa merusak data rumah
+sakit. Yang tersisa adalah luas kerusakan kalau kredensialnya bocor — `SELECT`
+pada `mysql.user` berarti hash kata sandi setiap akun MySQL di server itu, root
+termasuk, dan hash gaya lama dipecahkan luring dengan cepat. "Hanya SELECT" di
+sini batas yang lebih longgar daripada kedengarannya.
+
+Membuat akun khusus memerlukan wewenang di server produksi yang tidak dipegang
+pengembang proyek ini. Jadi ini **permintaan kepada pemilik database, bukan
+pekerjaan yang bisa dijadwalkan sendiri.** Sampai dikabulkan, pembacaan Khanza
+produksi oleh HMS berstatus *development-ready* saja; release gate di root
+`CLAUDE.md` §13 belum terpenuhi.
+
+Satu hal yang tidak boleh dilakukan sambil menunggu: mencabut `*.*` dari `api`
+untuk merapikannya. Akun itu kemungkinan dipakai sistem lain, dan yang bisa
+memastikannya hanya pemegang root di server itu.
+
 ## Yang belum beres
 
 404 masih ditampilkan sebagai "Tagihan tidak dapat dimuat" dengan tombol

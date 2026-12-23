@@ -86,3 +86,11 @@ changes; no decision above changes.
   database, an identity distinct from the accounting application's so access can be told apart in the audit trail, a
   small `LEGACY_DB_MAX_CONNS` because this cluster is what the hospital works in, and no DDL or DML of any kind.
   Observation time remains distinct from business occurrence time. Case notes: `sumber-data-khanza.md`.
+  **Status of those conditions, 23 Dec 2026:** only the first holds. The account in use is `api`@`%`, which carries
+  `GRANT SELECT ON *.*` — read access to every database on that server, the `mysql` system database included, from any
+  host, under an identity shared with other integrations. No write privilege exists, so the integrity risk is closed;
+  what remains is blast radius if the credential leaks, and the inability to tell HMS's reads from anyone else's.
+  A dedicated host-scoped account requires authority on the production server that this project's engineer does not
+  hold, so it is a request to the database owner, not a task. Until it is granted, this is development-ready only:
+  the release gate in root `CLAUDE.md` §13 ("explicit verification of legacy read-only credentials and network scope")
+  is not met.
