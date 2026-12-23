@@ -219,6 +219,34 @@ Whatever is decided here becomes the pattern the next outward integration copies
     `documentation/architecture/urutan-rilis-akuntansi.md` so the next person tracing a 503 does not repeat
     the same search.
 
+16. **Ageing carries two things that are not presentation choices** (added 2026-12-23). The screen may be
+    rearranged freely except in these two respects, because both encode decisions taken on the accounting
+    side for reasons that cost real time to learn.
+
+    The band `tanpa_tanggal` is not an age. It holds invoices with no invoice date, whose age cannot be
+    computed and is not guessed (accounting decision D74). Its column stays on screen even when the band is
+    empty: a column that disappears when it holds nothing cannot be noticed when it holds something. On the
+    payable side it is normally the ONLY band with a figure, because that subledger records balances per
+    supplier and no dates at all. Its bucket has null `min` and `max` — genuinely none — which is why those
+    are pointers in Go and nullable in the Zod schema; read as plain integers they would print the band as
+    the range "0 to 0 days".
+
+    The coverage block (accounting decision D76) sits ABOVE the figures. The collections register and the
+    general ledger are not meant to agree — one is a worksheet, the other the books — and a difference read
+    without that in mind looks like a broken system. Chasing that imaginary fault has already cost this
+    project days, twice. Whoever reads the total must have passed the measurement first, so the order is
+    asserted on the document in `AgingWindow.test.tsx` rather than left to whoever edits the JSX next.
+
+    Overpayments travel with it for the same reason: the ageing skips anything with nothing left owing, so
+    without that list money held on someone else's behalf appears nowhere on the screen at all.
+
+    This endpoint had never worked before today. Its Go contract was four fields out of date and answered
+    503 on every real request, unnoticed because no screen called it. See the second case in
+    `urutan-rilis-akuntansi.md`, and the rule it adds: a contract read from the accounting application needs
+    a test that decodes the shape that application really sends, with `DisallowUnknownFields` — not a
+    fixture written from this side, which can only ever contain what this side already knows. Six contracts
+    still lack one.
+
 ## Alternatives considered
 
 - **Rewrite accounting in Go under schema `finance`.** The cleanest end state and the one `finance_engine/README.md`

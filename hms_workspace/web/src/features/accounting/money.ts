@@ -38,3 +38,20 @@ export function senFromDecimal(value: string): number | null {
   const sen = Number(m[2]) * 100 + Number(((m[3] ?? '') + '00').slice(0, 2));
   return m[1] === '-' ? -sen : sen;
 }
+
+/**
+ * Formats a rupiah amount that arrived as a decimal number.
+ *
+ * The seven report endpoints send decimals rather than integer sen, so this is the formatter for them. It is
+ * deliberately separate from `rupiahFromSen`: the two take different units, and a single function taking
+ * "money" would make the unit a matter of memory at every call site.
+ *
+ * Shared rather than copied. The same four lines stood in AccountingWindow and ChartOfAccountsWindow, and
+ * Aging was about to make a third copy.
+ */
+export function rupiahFromDecimal(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}

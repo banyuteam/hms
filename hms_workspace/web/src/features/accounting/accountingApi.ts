@@ -18,6 +18,7 @@ export const ACCOUNTING_PERMISSIONS = {
   akun: 'accounting.akun.read',
   billing: 'accounting.billing.read',
   banding: 'accounting.banding_billing.read',
+  aging: 'accounting.aging.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -517,4 +518,98 @@ export type Banding = z.infer<typeof bandingSchema>;
 
 export async function getBandingBilling(tahun: number): Promise<Banding> {
   return parse(bandingSchema, await liveGet('/accounting/banding-billing', { tahun }));
+}
+
+/**
+ * Ageing of receivables or payables (`GET /accounting/aging`).
+ *
+ * `tanpa_tanggal` is not an age band. It holds what cannot be aged at all — invoices with no date — kept apart
+ * rather than guessed at or dropped (accounting decision D74), so that what cannot be aged is visible as such. On
+ * the payable side it is normally the only band carrying a figure, because that source records no invoice dates;
+ * `cakupan_hutang` is what says so.
+ *
+ * `min` and `max` are null for that band, because it genuinely has no bounds. Never render them as "0-0".
+ */
+const ageingBucket = z.object({
+  label: z.string(),
+  min: z.number().nullable(),
+  max: z.number().nullable(),
+});
+
+const ageingRow = z.object({
+  name: z.string(),
+  penjamin: z.string().nullable(),
+  current: z.number(),
+  b31_60: z.number(),
+  b61_90: z.number(),
+  b91_180: z.number(),
+  over180: z.number(),
+  tanpa_tanggal: z.number(),
+  total: z.number(),
+});
+export type AgeingRow = z.infer<typeof ageingRow>;
+
+/**
+ * The receivable register measured against the general ledger (accounting decision D76). The two are not meant to
+ * be equal: one is a collections worksheet, the other the books. A difference shown without this measurement
+ * beside it reads as a system fault, and hunting that non-existent fault has already cost this project days. So
+ * the screen shows them together or not at all.
+ */
+const ageingCoverage = z.object({
+  rincian: z.array(
+    z.object({
+      code: z.string(),
+      name: z.string(),
+      saldo: z.number(),
+      tercatat: z.number(),
+      tercatat_baris: z.number(),
+    }),
+  ),
+  tercatat_luar: z.number(),
+  tercatat_luar_baris: z.number(),
+  buku_besar: z.number(),
+  bpjs: z.number(),
+  buku_tanpa_bpjs: z.number(),
+  daftar: z.number(),
+  selisih: z.number(),
+  sisa_selisih: z.number(),
+  periode: z.string(),
+});
+
+/** The payable side of D76, answering a different question: not why two figures differ but why the table is empty. */
+const ageingPayableCoverage = z.object({
+  rincian: z.array(z.object({ code: z.string(), name: z.string(), saldo: z.number() })),
+  buku_besar: z.number(),
+  tercatat: z.number(),
+  jumlah_baris: z.number(),
+  kode_awal: z.string(),
+  kode_akhir: z.string(),
+  periode: z.string(),
+});
+
+const ageingSchema = z.object({
+  type: z.string(),
+  rows: z.array(ageingRow),
+  grand_total: ageingRow,
+  buckets: z.record(ageingBucket),
+  // Written out for a reader ("30 September 2026"), not the ISO date that was asked for. Display it; never send
+  // it back as as_of_date.
+  as_of_date: z.string(),
+  cakupan: ageingCoverage.nullable(),
+  cakupan_hutang: ageingPayableCoverage.nullable(),
+  // Receivables paid beyond their amount. The ageing itself skips anything with nothing left owing, so without
+  // this list money held on someone else's behalf appears nowhere.
+  kelebihan_bayar: z.array(
+    z.object({
+      debtor_name: z.string(),
+      invoice_date: z.string().nullable(),
+      kelebihan: z.number(),
+    }),
+  ),
+});
+export type Ageing = z.infer<typeof ageingSchema>;
+export type AgeingKind = 'receivable' | 'payable';
+
+export async function getAgeing(type: AgeingKind, asOfDate?: string): Promise<Ageing> {
+  return parse(ageingSchema, await liveGet('/accounting/aging', { type, as_of_date: asOfDate }));
 }

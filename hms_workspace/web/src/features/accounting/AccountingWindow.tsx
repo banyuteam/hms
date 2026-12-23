@@ -20,6 +20,7 @@ import {
   type TrialBalanceRow,
   type WorksheetTotals,
 } from './accountingApi';
+import { rupiahFromDecimal as money } from './money';
 
 type ReportKey = 'neraca' | 'labaRugi' | 'neracaSaldo' | 'cashFlow' | 'neracaLajur' | 'bukuBesar';
 
@@ -48,7 +49,14 @@ export function AccountingWindow() {
   if (!isLiveApi()) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.liveOnly')} />;
   }
-  if (!canNeraca && !canLabaRugi && !canNeracaSaldo && !canCashFlow && !canNeracaLajur && !canBukuBesar) {
+  if (
+    !canNeraca &&
+    !canLabaRugi &&
+    !canNeracaSaldo &&
+    !canCashFlow &&
+    !canNeracaLajur &&
+    !canBukuBesar
+  ) {
     return <ErrorState title={t('accounting.title')} message={t('accounting.forbidden')} />;
   }
 
@@ -135,9 +143,11 @@ function recentPeriods(): [Period, ...Period[]] {
 
 function Neraca({ year, month }: { year: number; month: number }) {
   const { t, locale } = useI18n();
-  const state = useResource(['accounting', 'neraca', year, month], () => getBalanceSheet(year, month));
+  const state = useResource(['accounting', 'neraca', year, month], () =>
+    getBalanceSheet(year, month),
+  );
 
-if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
+  if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
   if (state.error || !state.data) {
     return <ErrorState title={t('accounting.neraca.title')} message={t('accounting.failed')} />;
   }
@@ -194,11 +204,31 @@ function LabaRugi({ year, month }: { year: number; month: number }) {
 
   return (
     <div className="flex flex-col gap-24 overflow-auto">
-      <Group title={t('accounting.labaRugi.revenue')} group={{ baris: d.pendapatan, total: d.total.pendapatan }} locale={locale} />
-      <Group title={t('accounting.labaRugi.cogs')} group={{ baris: d.hpp, total: d.total.hpp }} locale={locale} />
-      <Group title={t('accounting.labaRugi.expenses')} group={{ baris: d.beban, total: d.total.beban }} locale={locale} />
-      <Group title={t('accounting.labaRugi.otherCost')} group={{ baris: d.biaya_lain, total: d.total.biaya_lain }} locale={locale} />
-      <Group title={t('accounting.labaRugi.tax')} group={{ baris: d.pajak, total: d.total.pajak }} locale={locale} />
+      <Group
+        title={t('accounting.labaRugi.revenue')}
+        group={{ baris: d.pendapatan, total: d.total.pendapatan }}
+        locale={locale}
+      />
+      <Group
+        title={t('accounting.labaRugi.cogs')}
+        group={{ baris: d.hpp, total: d.total.hpp }}
+        locale={locale}
+      />
+      <Group
+        title={t('accounting.labaRugi.expenses')}
+        group={{ baris: d.beban, total: d.total.beban }}
+        locale={locale}
+      />
+      <Group
+        title={t('accounting.labaRugi.otherCost')}
+        group={{ baris: d.biaya_lain, total: d.total.biaya_lain }}
+        locale={locale}
+      />
+      <Group
+        title={t('accounting.labaRugi.tax')}
+        group={{ baris: d.pajak, total: d.total.pajak }}
+        locale={locale}
+      />
 
       <dl className="type-body m-0 grid grid-cols-[1fr_auto] gap-x-16 gap-y-8">
         <dt className="m-0 text-ink-secondary">{t('accounting.labaRugi.gross')}</dt>
@@ -206,7 +236,9 @@ function LabaRugi({ year, month }: { year: number; month: number }) {
         <dt className="m-0 text-ink-secondary">{t('accounting.labaRugi.operating')}</dt>
         <dd className="m-0 text-right tabular-nums">{money(d.total.laba_operasi, locale)}</dd>
         <dt className="m-0 font-medium text-ink">{t('accounting.labaRugi.net')}</dt>
-        <dd className="m-0 text-right font-medium tabular-nums">{money(d.total.laba_rugi, locale)}</dd>
+        <dd className="m-0 text-right font-medium tabular-nums">
+          {money(d.total.laba_rugi, locale)}
+        </dd>
       </dl>
     </div>
   );
@@ -220,7 +252,9 @@ function NeracaSaldo({ year, month }: { year: number; month: number }) {
 
   if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
   if (state.error || !state.data) {
-    return <ErrorState title={t('accounting.neracaSaldo.title')} message={t('accounting.failed')} />;
+    return (
+      <ErrorState title={t('accounting.neracaSaldo.title')} message={t('accounting.failed')} />
+    );
   }
 
   const d = state.data.data;
@@ -298,7 +332,10 @@ function BarisNeracaSaldo({
   return (
     <tr className="border-b border-line">
       <td className="py-4 pr-8 align-top text-ink-muted tabular-nums">{row.code}</td>
-      <td className={`py-4 pr-8 align-top ${gaya}`} style={{ paddingLeft: `${indent(row.depth)}px` }}>
+      <td
+        className={`py-4 pr-8 align-top ${gaya}`}
+        style={{ paddingLeft: `${indent(row.depth)}px` }}
+      >
         {row.name}
       </td>
       <td className="py-4 pr-8 text-right align-top tabular-nums">{nilai(row.opening_balance)}</td>
@@ -408,7 +445,9 @@ function NeracaLajur({ year, month }: { year: number; month: number }) {
 
   if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
   if (state.error || !state.data) {
-    return <ErrorState title={t('accounting.neracaLajur.title')} message={t('accounting.failed')} />;
+    return (
+      <ErrorState title={t('accounting.neracaLajur.title')} message={t('accounting.failed')} />
+    );
   }
 
   const d = state.data.data;
@@ -578,7 +617,9 @@ function CashFlow({ year, month }: { year: number; month: number }) {
   const { t, locale } = useI18n();
   const [sisi, setSisi] = useState<Sisi>('penerimaan');
   const sisiId = useId();
-  const state = useResource(['accounting', 'cash-flow', year, month], () => getCashFlow(year, month));
+  const state = useResource(['accounting', 'cash-flow', year, month], () =>
+    getCashFlow(year, month),
+  );
 
   if (state.isPending) return <LoadingState message={t('accounting.loading')} />;
   if (state.error || !state.data) {
@@ -638,13 +679,7 @@ function CashFlow({ year, month }: { year: number; month: number }) {
   );
 }
 
-function DaftarJurnal({
-  rows,
-  locale,
-}: {
-  rows: JournalLine[];
-  locale: string;
-}) {
+function DaftarJurnal({ rows, locale }: { rows: JournalLine[]; locale: string }) {
   const { t } = useI18n();
   const [page, setPage] = useState(0);
 
@@ -673,7 +708,9 @@ function DaftarJurnal({
         <tbody>
           {shown.map((row) => (
             <tr key={row.id} className="border-b border-line">
-              <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">{row.tanggal ?? ''}</td>
+              <td className="py-4 pr-8 align-top whitespace-nowrap tabular-nums">
+                {row.tanggal ?? ''}
+              </td>
               <td className="py-4 pr-8 align-top whitespace-nowrap text-ink-muted">
                 {row.no_jurnal ?? ''}
               </td>
@@ -686,8 +723,12 @@ function DaftarJurnal({
                   <span className="ml-8 text-ink-muted">{row.kode_pembantu}</span>
                 )}
               </td>
-              <td className="py-4 pr-8 text-right align-top tabular-nums">{money(row.debit, locale)}</td>
-              <td className="py-4 text-right align-top tabular-nums">{money(row.kredit, locale)}</td>
+              <td className="py-4 pr-8 text-right align-top tabular-nums">
+                {money(row.debit, locale)}
+              </td>
+              <td className="py-4 text-right align-top tabular-nums">
+                {money(row.kredit, locale)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -768,7 +809,9 @@ function Group({
           <tr>
             <td />
             <td className="py-8 font-medium text-ink">{t('accounting.total')}</td>
-            <td className="py-8 text-right font-medium tabular-nums">{money(group.total, locale)}</td>
+            <td className="py-8 text-right font-medium tabular-nums">
+              {money(group.total, locale)}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -780,9 +823,3 @@ function Group({
  * Rupiah, two decimals, grouped. Rounded only for display — the figure behind it is the accounting application's,
  * and 4725470309.579999 reaching here is a float artefact of JSON, not a cent that exists.
  */
-function money(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}

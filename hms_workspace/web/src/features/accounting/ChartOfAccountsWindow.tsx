@@ -6,6 +6,7 @@ import { useResource } from '@/lib/resource';
 import { useI18n } from '@/locales/I18nProvider';
 import { usePermission } from '@/state/auth';
 import { ACCOUNTING_PERMISSIONS, getChartOfAccounts, type ChartAccount } from './accountingApi';
+import { rupiahFromDecimal as money } from './money';
 
 /**
  * "Daftar Akun" window (`/accounts`): the chart of accounts from the accounting application, read through
@@ -145,11 +146,4 @@ function saring(akun: ChartAccount[], cari: string): ChartAccount[] {
   const q = cari.trim().toLowerCase();
   if (q === '') return akun;
   return akun.filter((a) => a.kode.toLowerCase().includes(q) || a.nama.toLowerCase().includes(q));
-}
-
-function money(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
 }

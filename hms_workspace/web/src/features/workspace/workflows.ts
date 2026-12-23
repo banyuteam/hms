@@ -22,6 +22,7 @@ export const WORKFLOWS = {
   // across every encounter, which is a different window with a different permission.
   'billing-register': 'accounting-billing',
   'banding-billing': 'accounting-banding',
+  aging: 'accounting-aging',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;

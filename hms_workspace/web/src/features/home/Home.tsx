@@ -38,6 +38,7 @@ export function Home() {
   const canChart = usePermission(ACCOUNTING_PERMISSIONS.akun);
   const canBilling = usePermission(ACCOUNTING_PERMISSIONS.billing);
   const canBanding = usePermission(ACCOUNTING_PERMISSIONS.banding);
+  const canAging = usePermission(ACCOUNTING_PERMISSIONS.aging);
 
   return (
     <div className="@container">
@@ -152,6 +153,16 @@ export function Home() {
                   description={t('banding.home.desc')}
                   verb={t('banding.home.open')}
                   onOpen={() => open('accounting-banding')}
+                />
+              )}
+              {canAging && (
+                <ModuleCard
+                  icon={windowIcon('accounting-aging')}
+                  layout="row"
+                  title={t('aging.title')}
+                  description={t('aging.home.desc')}
+                  verb={t('aging.home.open')}
+                  onOpen={() => open('accounting-aging')}
                 />
               )}
             </div>
