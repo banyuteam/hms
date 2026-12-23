@@ -712,17 +712,21 @@ func TestBillingPayerSaysWhetherItIsBPJS(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	// Both notas have no claim back, and both carry null — what tells the two apart is this flag, not the
-	// amount. Without it an empty cell means "not one claim has come back" and "there will never be a claim"
-	// at the same time.
 	if !out.Rows[0].Payer.BPJS {
 		t.Errorf("BPJ nota not marked as BPJS: %+v", out.Rows[0].Payer)
 	}
 	if out.Rows[1].Payer.BPJS {
 		t.Errorf("self-paying nota marked as BPJS: %+v", out.Rows[1].Payer)
 	}
-	if out.Rows[0].ClaimSen != nil || out.Rows[1].ClaimSen != nil {
-		t.Error("both claims should still be null")
+
+	// The second nota has no claim and never will have one — the patient paid their own bill. Its null is
+	// the same null a BPJS nota carries while its claim is still running, so the amount cannot tell the two
+	// apart and the flag is the only thing that can.
+	if out.Rows[1].ClaimSen != nil {
+		t.Errorf("self-paying nota should carry null: %v", *out.Rows[1].ClaimSen)
+	}
+	if out.Rows[0].ClaimSen == nil || *out.Rows[0].ClaimSen != 1800000 {
+		t.Errorf("returned claim: %v", out.Rows[0].ClaimSen)
 	}
 
 	// The decision travels; the code behind it is not re-derived here. Nothing in this module may compare
