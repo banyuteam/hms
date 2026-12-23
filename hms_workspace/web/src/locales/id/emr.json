@@ -359,6 +359,7 @@
   "emr.viewer.billing.loading": "Memuat tagihan…",
   "emr.viewer.billing.error": "Tagihan tidak dapat dimuat.",
   "emr.viewer.billing.forbidden": "Anda tidak memiliki izin untuk melihat tagihan.",
+  "emr.viewer.billing.none": "Kunjungan ini tidak ditemukan di SIMRS lama, jadi tidak ada tagihan yang bisa dibaca.",
   "emr.viewer.billing.lines": "Rincian tagihan",
   "emr.viewer.billing.col.item": "Uraian",
   "emr.viewer.billing.col.qty": "Jml",

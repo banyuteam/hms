@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import { InvalidValue, useStoredText } from '@/components/StoredTime';
 import type { ReactNode } from 'react';
 import { useBill } from '@/api/hooks';
+import { NotFoundError } from '@/api/errors';
 import { ApiError, isBadShape, isLiveApi } from '@/api/liveApi';
 import { localStored, type EncounterBill } from '@/api/liveTimeline';
 import { usePermission } from '@/state/auth';
@@ -38,6 +39,10 @@ export function BillCharges({ norawat }: { norawat: string }) {
   if (!allowed || (bill.error instanceof ApiError && bill.error.status === 403))
     return <TextBlock label={label} text={t('emr.viewer.billing.forbidden')} />;
   if (bill.isPending) return <p className={muted}>{t('emr.viewer.billing.loading')}</p>;
+  // A 404 reaches here as NotFoundError: the visit itself is absent from the legacy HMS, so there is no bill to read.
+  // That is a state, not a failure — offering "try again" would ask for a retry whose answer cannot change.
+  if (bill.error instanceof NotFoundError)
+    return <TextBlock label={label} text={t('emr.viewer.billing.none')} />;
   if (bill.error || !bill.data)
     return (
       <div className="flex flex-wrap items-center gap-12" role="alert">

@@ -359,6 +359,7 @@
   "emr.viewer.billing.loading": "Loading the bill…",
   "emr.viewer.billing.error": "The bill could not be loaded.",
   "emr.viewer.billing.forbidden": "You do not have permission to view bills.",
+  "emr.viewer.billing.none": "This visit is not in the legacy HMS, so there is no bill to read.",
   "emr.viewer.billing.lines": "Bill lines",
   "emr.viewer.billing.col.item": "Item",
   "emr.viewer.billing.col.qty": "Qty",

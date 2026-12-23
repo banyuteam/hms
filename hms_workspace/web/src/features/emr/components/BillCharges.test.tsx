@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/AppProviders';
 import { emrApi } from '@/api/emrApi';
+import { NotFoundError } from '@/api/errors';
 import { ApiError } from '@/api/liveApi';
 import type { EncounterBill } from '@/api/liveTimeline';
 import { resourceCache } from '@/lib/resource';
@@ -201,6 +202,17 @@ describe('BillCharges (charges in the billing document)', () => {
     show(['billing.read']);
     expect(await screen.findByText('The bill could not be loaded.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('a visit absent from the legacy HMS is a state, not a failure, so it offers no Try again', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    vi.spyOn(emrApi, 'getBill').mockRejectedValueOnce(new NotFoundError());
+    show(['billing.read']);
+    expect(
+      await screen.findByText('This visit is not in the legacy HMS, so there is no bill to read.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('The bill could not be loaded.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('an amount, quantity or date that is not valid is flagged as a data problem, not shown as "—"', async () => {
