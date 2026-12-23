@@ -234,9 +234,70 @@ func TestBukuBesarRequiresAccount(t *testing.T) {
 	}
 }
 
+// agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
+// the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
+// no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends
+// them.
+const agingBody = `{
+  "type": "receivable",
+  "rows": [{"name":"PT CONTOH","penjamin":"-","current":0,"b31_60":0,"b61_90":0,
+    "b91_180":0,"over180":0,"tanpa_tanggal":125000.5,"total":125000.5}],
+  "grand_total": {"current":0,"b31_60":0,"b61_90":0,"b91_180":0,"over180":0,
+    "tanpa_tanggal":125000.5,"total":125000.5},
+  "buckets": {
+    "current":{"label":"Current (0-30 hari)","min":0,"max":30},
+    "b31_60":{"label":"31-60 hari","min":31,"max":60},
+    "b61_90":{"label":"61-90 hari","min":61,"max":90},
+    "b91_180":{"label":"91-180 hari","min":91,"max":180},
+    "over180":{"label":"> 180 hari","min":181,"max":99999},
+    "tanpa_tanggal":{"label":"TANPA TANGGAL","min":null,"max":null}},
+  "as_of_date": "30 September 2026",
+  "cakupan": {
+    "rincian":[{"code":"1.141","name":"Piutang Contoh","saldo":1700,"tercatat":1600,"tercatat_baris":42}],
+    "tercatat_luar":125,"tercatat_luar_baris":3,
+    "buku_besar":1700,"bpjs":1200,"buku_tanpa_bpjs":500,
+    "daftar":441,"selisih":1259,"sisa_selisih":59,"periode":"2026-09"},
+  "cakupan_hutang": null,
+  "kelebihan_bayar": [
+    {"debtor_name":"CONTOH","invoice_date":"03/11/2026","kelebihan":-25},
+    {"debtor_name":"CONTOH TANPA TANGGAL","invoice_date":null,"kelebihan":-1}]
+}`
+
+// The accounting reader decodes with DisallowUnknownFields, so one field the accounting application sends and this
+// package does not know discards the whole response and the endpoint answers 503. A stub body written by hand from
+// this side cannot catch that, because it only ever contains what this side already knows — which is how the
+// ageing contract went four fields out of date without a single test going red. This one decodes the real shape
+// the way the real client does.
+func TestAgeingContractReadsTheWholePayload(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(agingBody))
+	dec.DisallowUnknownFields()
+	var out Ageing
+	if err := dec.Decode(&out); err != nil {
+		t.Fatalf("the accounting payload no longer fits this package's contract: %v", err)
+	}
+	// What cannot be aged must survive the trip; D74 keeps it in a band of its own so that it stays visible.
+	if got := out.GrandTotal.Undated.String(); got != "125000.5" {
+		t.Errorf("grand total undated: %q", got)
+	}
+	if b, ok := out.Buckets["tanpa_tanggal"]; !ok || b.Min != nil || b.Max != nil {
+		t.Errorf("undated bucket should have no bounds at all, got %+v (present=%v)", b, ok)
+	}
+	// D76 travels with the figures; a screen that shows the total without it invites a real difference to be
+	// read as a fault.
+	if out.Coverage == nil || out.Coverage.RemainingDifference.String() != "59" {
+		t.Errorf("coverage: %+v", out.Coverage)
+	}
+	if out.PayableCoverage != nil {
+		t.Errorf("payable coverage should be absent for a receivable ageing: %+v", out.PayableCoverage)
+	}
+	if len(out.Overpayments) != 2 || out.Overpayments[1].InvoiceDate != nil {
+		t.Errorf("overpayments: %+v", out.Overpayments)
+	}
+}
+
 func TestAgingTypeIsBounded(t *testing.T) {
 	h, rd, au := newHandler()
-	rd.body = `{"type":"receivable","rows":[],"grand_total":{"name":"","penjamin":null,"current":0,"b31_60":0,"b61_90":0,"b91_180":0,"over180":0,"total":0},"buckets":{},"as_of_date":"30 September 2026"}`
+	rd.body = agingBody
 
 	if w := call(h.aging, "/x?type=sembarang"); w.Code != http.StatusBadRequest {
 		t.Errorf("status %d", w.Code)

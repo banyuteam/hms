@@ -98,3 +98,44 @@ berguna supaya penelusuran berikutnya tidak mengulang jalan yang sama:
 
 Sisi akuntansi tidak akan menunjukkan apa pun: dari sana permintaannya berhasil
 dan responsnya terkirim utuh. Yang gagal pembacanya.
+
+---
+
+## Kejadian kedua, hari yang sama: Aging
+
+Sore 23 Desember, saat hendak membuat layar Aging, ketahuan bahwa
+`GET /api/v1/accounting/aging` **tidak pernah berfungsi sejak dibuat**. Struct
+`Ageing` tertinggal empat medan dari apa yang dikirim aplikasi akuntansi:
+`tanpa_tanggal` (di setiap baris dan di grand total), `cakupan`,
+`cakupan_hutang`, dan `kelebihan_bayar`.
+
+Tidak ada yang melaporkannya karena belum ada layar yang memanggilnya. Rute ada,
+izin terdaftar, tes hijau — dan endpoint-nya 503 pada permintaan pertama yang
+sungguhan.
+
+### Kenapa tesnya tidak menangkapnya
+
+Fixture-nya ditulis dari sisi ini:
+
+```go
+`{"type":"receivable","rows":[],"buckets":{}, ...}`
+```
+
+Baris kosong, ember kosong. Tubuh yang disusun sendiri hanya bisa memuat apa
+yang sisi ini **sudah** tahu, jadi ia tidak akan pernah memuat medan yang
+membuatnya gagal. Ditambah lagi, stub reader memakai `json.Unmarshal` biasa,
+bukan `DisallowUnknownFields` seperti klien sungguhannya — jadi walaupun
+fixture-nya lengkap, tesnya tetap lebih longgar daripada kenyataan.
+
+**Aturannya:** setiap kontrak yang dibaca dari aplikasi akuntansi butuh satu tes
+yang membaca bentuk yang benar-benar dikirim, dengan `DisallowUnknownFields`,
+bukan subset yang disusun dari sisi pembaca. Untuk Aging tesnya
+`TestAgeingContractReadsTheWholePayload`. Enam kontrak lain belum punya
+padanannya, dan tidak ada yang menjamin mereka tidak sedang dalam keadaan yang
+sama.
+
+### Yang membedakannya dari kejadian pertama
+
+Yang pertama ketahuan dalam hitungan menit karena ada dua layar yang memakainya.
+Yang kedua diam berminggu-minggu karena tidak ada yang memakainya. Endpoint yang
+belum punya pemakai tidak terbukti bekerja hanya karena tesnya hijau.

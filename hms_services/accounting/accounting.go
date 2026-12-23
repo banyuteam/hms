@@ -292,12 +292,18 @@ type Ledger struct {
 	Accounts []LedgerAccount `json:"akun"`
 }
 
+// AgeingBucket is one age band. Min and Max are pointers because the undated bucket genuinely has neither
+// (accounting decision D74); decoded into plain ints, its absent bounds would read as the band "0 to 0 days".
 type AgeingBucket struct {
 	Label string `json:"label"`
-	Min   int    `json:"min"`
-	Max   int    `json:"max"`
+	Min   *int   `json:"min"`
+	Max   *int   `json:"max"`
 }
 
+// AgeingRow is one counterparty's debt spread over the bands. Undated carries what cannot be aged at all: invoices
+// with no date. Accounting decision D74 keeps those in a band of their own rather than guessing an age or dropping
+// them, so that what cannot be aged is visible as such. On the payable side it is usually the only band with a
+// figure, because the source has no invoice dates at all — see PayableCoverage.
 type AgeingRow struct {
 	Name     string      `json:"name"`
 	Payer    *string     `json:"penjamin"`
@@ -306,18 +312,83 @@ type AgeingRow struct {
 	B61To90  json.Number `json:"b61_90"`
 	B91To180 json.Number `json:"b91_180"`
 	Over180  json.Number `json:"over180"`
+	Undated  json.Number `json:"tanpa_tanggal"`
 	Total    json.Number `json:"total"`
+}
+
+// AgeingCoverageAccount is one receivable account compared against what the collections register records for it.
+type AgeingCoverageAccount struct {
+	Code         string      `json:"code"`
+	Name         string      `json:"name"`
+	Balance      json.Number `json:"saldo"`
+	Recorded     json.Number `json:"tercatat"`
+	RecordedRows int         `json:"tercatat_baris"`
+}
+
+// AgeingCoverage measures the receivable register against the general ledger (accounting decision D76). The two are
+// not meant to be equal — one is a collections worksheet, the other the books — and a difference shown without this
+// measurement beside it gets read as a system fault. That has already cost this project two days twice over, which
+// is why the figures travel together and the screen must not show one without the other.
+type AgeingCoverage struct {
+	Accounts            []AgeingCoverageAccount `json:"rincian"`
+	RecordedOutside     json.Number             `json:"tercatat_luar"`
+	RecordedOutsideRows int                     `json:"tercatat_luar_baris"`
+	Ledger              json.Number             `json:"buku_besar"`
+	BPJS                json.Number             `json:"bpjs"`
+	LedgerWithoutBPJS   json.Number             `json:"buku_tanpa_bpjs"`
+	Register            json.Number             `json:"daftar"`
+	Difference          json.Number             `json:"selisih"`
+	RemainingDifference json.Number             `json:"sisa_selisih"`
+	Period              string                  `json:"periode"`
+}
+
+// AgeingPayableAccount is one payable account's ledger balance. There is no per-invoice comparison here because the
+// payable source records none.
+type AgeingPayableAccount struct {
+	Code    string      `json:"code"`
+	Name    string      `json:"name"`
+	Balance json.Number `json:"saldo"`
+}
+
+// AgeingPayableCoverage is the payable side of D76, and it answers a different question from AgeingCoverage: not
+// "why do these two figures differ" but "why is this table empty". The answer is that the payable subledger carries
+// opening and closing balances per vendor and no invoice dates, so no age can be computed from it.
+type AgeingPayableCoverage struct {
+	Accounts []AgeingPayableAccount `json:"rincian"`
+	Ledger   json.Number            `json:"buku_besar"`
+	Recorded json.Number            `json:"tercatat"`
+	Rows     int                    `json:"jumlah_baris"`
+	CodeFrom string                 `json:"kode_awal"`
+	CodeTo   string                 `json:"kode_akhir"`
+	Period   string                 `json:"periode"`
+}
+
+// AgeingOverpayment is a receivable paid beyond its amount. The ageing loop skips anything with nothing left owing,
+// so without this list money held on someone else's behalf appears nowhere at all.
+type AgeingOverpayment struct {
+	DebtorName  string      `json:"debtor_name"`
+	InvoiceDate *string     `json:"invoice_date"`
+	Amount      json.Number `json:"kelebihan"`
 }
 
 // Ageing is GET /api/v1/laporan/aging. It names counterparties and what each of them owes — the most sensitive of
 // the seven reports, and the reason the permissions are granted one by one rather than as a single
 // accounting.read.
+//
+// AsOfDate is NOT the ISO date that was asked for: the accounting application answers with it written out for a
+// reader ("23 Desember 2026"). Never feed it back as the as_of_date parameter.
+//
+// Coverage is present for type=receivable and PayableCoverage for type=payable; each is null for the other, and
+// either can be null when the accounts are missing or their normal sides are mixed.
 type Ageing struct {
-	Type       string                  `json:"type"`
-	Rows       []AgeingRow             `json:"rows"`
-	GrandTotal AgeingRow               `json:"grand_total"`
-	Buckets    map[string]AgeingBucket `json:"buckets"`
-	AsOfDate   string                  `json:"as_of_date"`
+	Type            string                  `json:"type"`
+	Rows            []AgeingRow             `json:"rows"`
+	GrandTotal      AgeingRow               `json:"grand_total"`
+	Buckets         map[string]AgeingBucket `json:"buckets"`
+	AsOfDate        string                  `json:"as_of_date"`
+	Coverage        *AgeingCoverage         `json:"cakupan"`
+	PayableCoverage *AgeingPayableCoverage  `json:"cakupan_hutang"`
+	Overpayments    []AgeingOverpayment     `json:"kelebihan_bayar"`
 }
 
 func (h *Handler) neraca(w http.ResponseWriter, r *http.Request) {

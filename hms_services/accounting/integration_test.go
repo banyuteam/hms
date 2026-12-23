@@ -79,9 +79,7 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 			"ditolak":{"nota":0,"tarif_sen":0,"per_jenis":[]}}`,
 		"/api/v1/billing":         `{"jumlah":0,"halaman":1,"per_halaman":25,"total_tarif_sen":0,"baris":[]}`,
 		"/api/v1/billing/pilihan": `{"periode":[],"penjamin":[]}`,
-		"/api/v1/laporan/aging": `{"type":"receivable","rows":[],
-			"grand_total":{"name":"","penjamin":null,"current":0,"b31_60":0,"b61_90":0,"b91_180":0,"over180":0,"total":0},
-			"buckets":{},"as_of_date":"30 September 2026"}`,
+		"/api/v1/laporan/aging":   agingBody,
 	}
 	body, ok := bodies[path]
 	if !ok {
