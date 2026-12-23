@@ -76,3 +76,13 @@ changes; no decision above changes.
   no names. The name comes from a second fixed statement with `LEFT JOIN pasien` (listed in `Statements()`); single
   encounters, a patient's encounter list and the payer history are unchanged. The search audit detail adds
   `names: included|omitted`.
+- The legacy source this slice reads is the **live Khanza production database**, not a copy (23 Dec 2026). Why: until
+  that date `LEGACY_DB_NAME` pointed at `sik`, a snapshot last refreshed in September 2025, while the accounting
+  application read production through its own `SIK_PROD_*` settings. Nothing kept the two in step and nothing reported
+  that they differed, so every clinical read in HMS silently served 2025 data; the billing register's charge-detail
+  panel, which asks for 2026 encounters, returned 404 for all of them. A periodically refreshed copy was rejected as
+  the more dangerous option: a partial overlap would pair a 2026 nota with a 2025 encounter and display the wrong
+  charges with no visible sign, whereas a missing row fails loudly. Conditions: SELECT-only GRANTs enforced by the
+  database, an identity distinct from the accounting application's so access can be told apart in the audit trail, a
+  small `LEGACY_DB_MAX_CONNS` because this cluster is what the hospital works in, and no DDL or DML of any kind.
+  Observation time remains distinct from business occurrence time. Case notes: `sumber-data-khanza.md`.
