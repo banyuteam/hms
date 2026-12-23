@@ -471,6 +471,9 @@ const bandingSchema = z.object({
   tahun_tersedia: z.array(z.number()),
   catatan: z.string(),
   rasio_acuan: z.number(),
+  // Dari mana acuannya diukur. Wajib ikut ditampilkan: untuk 2026 acuannya diukur dari data yang sedang
+  // dilihat, jadi ia selalu cocok dengan dirinya sendiri dan tidak memberi tahu apa pun.
+  rasio_acuan_periode: z.string(),
 
   ringkas: z.object({
     tarif_semua_sen: z.number(),

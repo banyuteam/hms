@@ -141,7 +141,7 @@
   "banding.card.difference": "Selisih tarif–pendapatan",
   "banding.card.differenceNote": "beda tarif dengan paket INA-CBG, bukan kekurangan bayar",
   "banding.card.ratio": "Rasio",
-  "banding.card.ratioNote": "acuan {reference} · median rasio BPJS bulanan {median}",
+  "banding.card.ratioNote": "acuan {reference} (terukur {period}) · median rasio BPJS bulanan {median}",
   "banding.all": "Semua pelayanan",
   "banding.allNote": "Akun 4.x — termasuk obat umum, jenazah, rujukan dan oksigen yang tidak punya padanan di billing.",
   "banding.bpjs": "BPJS",

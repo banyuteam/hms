@@ -819,16 +819,21 @@ type BandingRejected struct {
 // Money is sen as int64, as in the billing register. Ratios stay float64: they are genuinely fractions, not
 // money, and nothing is added up from them.
 type BandingBilling struct {
-	Year           int                 `json:"tahun"`
-	YearsAvailable []int               `json:"tahun_tersedia"`
-	Note           string              `json:"catatan"`
-	ReferenceRatio float64             `json:"rasio_acuan"`
-	Summary        BandingSummary      `json:"ringkas"`
-	All            []BandingMonth      `json:"semua"`
-	BPJS           []BandingMonth      `json:"bpjs"`
-	Claims         []BandingClaimMonth `json:"klaim"`
-	ByAccount      BandingByAccount    `json:"per_akun"`
-	Rejected       BandingRejected     `json:"ditolak"`
+	Year           int     `json:"tahun"`
+	YearsAvailable []int   `json:"tahun_tersedia"`
+	Note           string  `json:"catatan"`
+	ReferenceRatio float64 `json:"rasio_acuan"`
+
+	// Where ReferenceRatio was measured. Carried because a benchmark without provenance cannot be judged:
+	// for 2026 it was measured from the very data on screen, so the figure always matches itself and says
+	// nothing. A client must show this beside it rather than present the ratio as an outside comparison.
+	ReferenceRatioPeriod string              `json:"rasio_acuan_periode"`
+	Summary              BandingSummary      `json:"ringkas"`
+	All                  []BandingMonth      `json:"semua"`
+	BPJS                 []BandingMonth      `json:"bpjs"`
+	Claims               []BandingClaimMonth `json:"klaim"`
+	ByAccount            BandingByAccount    `json:"per_akun"`
+	Rejected             BandingRejected     `json:"ditolak"`
 }
 
 // bandingBilling serves the tariff-against-revenue comparison for one year.

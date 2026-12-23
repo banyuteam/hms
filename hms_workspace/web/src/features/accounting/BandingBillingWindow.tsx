@@ -107,8 +107,15 @@ export function BandingBillingWindow() {
         <Card
           label={t('banding.card.ratio')}
           value={<>{rasio === null ? t('accounting.noAmount') : ratio(rasio, locale)}</>}
+          /*
+            Acuannya selalu disertai periodenya. Untuk 2026 ia diukur dari data yang sedang dilihat, jadi
+            kartunya cocok dengan dirinya sendiri dan tidak memberi tahu apa pun — pembacanya harus tahu itu,
+            bukan menyimpulkan rasionya sedang wajar. Periodenya datang dari API, bukan ditulis di sini:
+            kalau acuannya diperbarui, teks yang ditanam di layar akan berbohong diam-diam.
+          */
           note={t('banding.card.ratioNote', {
             reference: ratio(d.rasio_acuan, locale),
+            period: d.rasio_acuan_periode,
             median:
               r.median_rasio_bpjs === null
                 ? t('accounting.noAmount')

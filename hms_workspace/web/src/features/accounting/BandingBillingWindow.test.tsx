@@ -16,6 +16,7 @@ const body = {
   tahun_tersedia: [2026, 2025],
   catatan: 'Selisih tarif terhadap pendapatan BUKAN kekurangan bayar.',
   rasio_acuan: 1.3616,
+  rasio_acuan_periode: 'Jan–Nov 2026',
   ringkas: {
     tarif_semua_sen: 6582759810136,
     pendapatan_semua_sen: 4834601593639,
@@ -197,6 +198,15 @@ describe('BandingBillingWindow', () => {
     // inflated. The total without its breakdown overstates what is missing by about twice.
     expect(screen.getByText(/printed twice/)).toBeInTheDocument();
     expect(screen.getByText(/subtotal mismatch/)).toBeInTheDocument();
+  });
+
+  it('says where the reference ratio came from, beside it', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.banding_billing.read']);
+
+    // Untuk 2026 acuannya diukur dari data yang sedang dilihat, jadi ia selalu cocok dengan dirinya
+    // sendiri. Tanpa periodenya, kartu itu terbaca sebagai pembanding luar yang kebetulan pas.
+    expect(await screen.findByText(/measured over Jan–Nov 2026/)).toBeInTheDocument();
   });
 
   it('asks for the year chosen and offers the years the ledger has', async () => {

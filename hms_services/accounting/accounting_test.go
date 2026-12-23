@@ -561,7 +561,7 @@ func TestBillingAuditNamesNoEncounterAndNoSearchText(t *testing.T) {
 const bandingBody = `{
   "tahun": 2026, "tahun_tersedia": [2026, 2025],
   "catatan": "Selisih tarif terhadap pendapatan BUKAN kekurangan bayar.",
-  "rasio_acuan": 1.3616,
+  "rasio_acuan": 1.3616, "rasio_acuan_periode": "Jan–Nov 2026",
   "ringkas": {"tarif_semua_sen": 6582759810136, "pendapatan_semua_sen": 4834601593639,
     "tarif_bpjs_sen": 5474646256490, "pendapatan_bpjs_sen": 3624280992100,
     "tarif_lain_sen": 1108113553646, "pendapatan_lain_sen": 1210320601539,
@@ -634,6 +634,12 @@ func TestBandingCarriesItsOwnExplanation(t *testing.T) {
 	}
 	if out.ReferenceRatio != 1.3616 {
 		t.Errorf("reference ratio: %v", out.ReferenceRatio)
+	}
+
+	// A benchmark without provenance cannot be judged. For 2026 it was measured from the data on screen,
+	// so it always matches itself — the reader has to be told that, not left to conclude the ratio is fine.
+	if out.ReferenceRatioPeriod != "Jan–Nov 2026" {
+		t.Errorf("reference period: %q", out.ReferenceRatioPeriod)
 	}
 
 	// Sen as int64, exact: Rp 65.827.598.101,36 survives with its last two digits.

@@ -141,7 +141,7 @@
   "banding.card.difference": "Tariff − revenue",
   "banding.card.differenceNote": "tariff against the INA-CBG package, not a shortfall",
   "banding.card.ratio": "Ratio",
-  "banding.card.ratioNote": "reference {reference} · median monthly BPJS ratio {median}",
+  "banding.card.ratioNote": "reference {reference} (measured over {period}) · median monthly BPJS ratio {median}",
   "banding.all": "All services",
   "banding.allNote": "4.x accounts — including over-the-counter medicine, mortuary, referrals and oxygen, which have no counterpart in billing.",
   "banding.bpjs": "BPJS",
