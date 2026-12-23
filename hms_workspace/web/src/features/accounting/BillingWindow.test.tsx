@@ -27,7 +27,7 @@ const page1 = {
       no_rawat: '2026/11/16/000002',
       no_nota: 'NOTA-2',
       tgl_nota: '2026-11-16',
-      penjamin: { kode: 'BPJ', nama: 'BPJS KESEHATAN' },
+      penjamin: { kode: 'BPJ', nama: 'BPJS KESEHATAN', bpjs: true },
       jenis: 'Ranap',
       tarif_sen: 200000000,
       klaim_sen: 180000000,
@@ -42,7 +42,7 @@ const page1 = {
       no_rawat: '2026/11/15/000001',
       no_nota: null,
       tgl_nota: '2026-11-15',
-      penjamin: { kode: 'BPJ', nama: 'BPJS KESEHATAN' },
+      penjamin: { kode: 'BPJ', nama: 'BPJS KESEHATAN', bpjs: true },
       jenis: 'Ralan',
       tarif_sen: 100000000,
       klaim_sen: null,
@@ -185,6 +185,53 @@ describe('BillingWindow', () => {
       expect(q.get('periode')).toBe('2026-10');
       expect(q.get('halaman')).toBe('1');
     });
+  });
+});
+
+describe('BillingWindow claim columns', () => {
+  /** Dua nota tanpa klaim: satu BPJS yang menunggu, satu Umum yang tidak akan pernah mengajukan. */
+  const campuran = {
+    ...page1,
+    baris: [
+      {
+        ...page1.baris[1],
+        id: 11,
+        no_rawat: '2026/11/15/000001',
+        penjamin: { kode: 'BPJ', nama: 'BPJS KESEHATAN', bpjs: true },
+      },
+      {
+        ...page1.baris[1],
+        id: 12,
+        no_rawat: '2026/11/15/000002',
+        penjamin: { kode: 'UMU', nama: 'UMUM', bpjs: false },
+      },
+    ],
+  };
+
+  it('membedakan belum kembali dari tidak akan pernah ada', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    serve(campuran);
+    show(['accounting.billing.read']);
+
+    await screen.findByText('2026/11/15/000001');
+
+    // Keduanya klaim_sen null. Yang membedakan artinya penanda penjaminnya, bukan nilainya — dan sebelum
+    // penanda itu ada, pertanyaan yang paling berguna dari daftar ini tidak bisa dijawab dengan melihatnya.
+    const bpjs = screen.getByText('2026/11/15/000001').closest('tr');
+    expect(
+      within(bpjs as HTMLElement)
+        .getAllByRole('cell')
+        .at(-2),
+    ).toHaveTextContent('—');
+
+    const umum = screen.getByText('2026/11/15/000002').closest('tr');
+    const selUmum = within(umum as HTMLElement).getAllByRole('cell');
+    expect(selUmum.at(-2)).toHaveTextContent('');
+    expect(selUmum.at(-2)).not.toHaveTextContent('—');
+    expect(selUmum.at(-1)).not.toHaveTextContent('—');
+
+    // Kosongnya dijelaskan, bukan dibiarkan terbaca sebagai data hilang.
+    expect(screen.getByText(/do not file claims at all/)).toBeInTheDocument();
   });
 });
 

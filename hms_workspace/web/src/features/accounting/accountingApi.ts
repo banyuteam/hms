@@ -354,7 +354,13 @@ const billingNota = z.object({
   no_rawat: z.string(),
   no_nota: z.string().nullable(),
   tgl_nota: z.string().nullable(),
-  penjamin: z.object({ kode: z.string().nullable(), nama: z.string().nullable() }),
+  penjamin: z.object({
+    kode: z.string().nullable(),
+    nama: z.string().nullable(),
+    // Keputusan dari aplikasi akuntansi, bukan kode untuk ditafsirkan di sini. Tanpa ini sel klaim kosong
+    // berarti dua hal sekaligus: belum kembali, dan tidak akan pernah ada.
+    bpjs: z.boolean(),
+  }),
   jenis: z.string().nullable(),
   tarif_sen: z.number(),
   klaim_sen: z.number().nullable(),

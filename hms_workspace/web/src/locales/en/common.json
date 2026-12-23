@@ -114,6 +114,7 @@
   "billingReg.totalTariff": "Total tariff:",
   "billingReg.totalWithheld": "Not totalled, because notas the guard rejected are listed; a duplicate-printed nota carries its tariff twice.",
   "billingReg.tariffNote": "Tariff is the hospital tariff — neither revenue nor claim value. For BPJS patients it measures about 1.55 times the claim value the ledger recognises; the gap is hospital tariff against the INA-CBG package, not a shortfall.",
+  "billingReg.claimNote": "The Claim and Paid columns are empty for payers other than BPJS — they do not file claims at all. A dash means a BPJS nota with not one claim back yet.",
   "billingReg.noMatch": "No nota matches.",
   "billingReg.col.encounter": "Encounter no.",
   "billingReg.col.nota": "Nota no.",

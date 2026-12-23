@@ -114,6 +114,7 @@
   "billingReg.totalTariff": "Jumlah tarif:",
   "billingReg.totalWithheld": "Tidak dijumlahkan karena nota yang ditolak penjaga ikut terdaftar; nota tercetak ganda membawa tarifnya dua kali.",
   "billingReg.tariffNote": "Tarif adalah tarif rumah sakit, bukan pendapatan dan bukan nilai klaim. Untuk pasien BPJS tarif terukur sekitar 1,55 kali nilai klaim yang diakui buku besar; selisihnya adalah beda tarif rumah sakit dengan paket INA-CBG, bukan kekurangan bayar.",
+  "billingReg.claimNote": "Kolom Klaim dan Dibayar kosong untuk penjamin selain BPJS — mereka memang tidak mengajukan klaim. Tanda pisah berarti nota BPJS yang belum satu pun klaimnya kembali.",
   "billingReg.noMatch": "Tidak ada nota yang cocok.",
   "billingReg.col.encounter": "No. rawat",
   "billingReg.col.nota": "No. nota",

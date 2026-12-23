@@ -177,6 +177,8 @@ export function BillingWindow() {
 
       <p className="type-caption m-0 max-w-[80ch] text-ink-muted">{t('billingReg.tariffNote')}</p>
 
+      <p className="type-caption m-0 max-w-[80ch] text-ink-muted">{t('billingReg.claimNote')}</p>
+
       <div className="overflow-auto">
         <table className="type-body w-full border-collapse">
           <thead>
@@ -266,14 +268,32 @@ function Row({ nota }: { nota: BillingNota }) {
         <Sen value={nota.tarif_sen} />
       </td>
       {/*
-        Null means not one claim has come back — not zero. 19,9% of 2026 BPJS notas are in that state, and a
-        zero here would read as "BPJS paid nothing" on a claim that is simply still running.
+        Three states, and only two of them have ever been distinguishable from a number.
+
+        A figure: claims have come back. A dash: NOT ONE has come back — 19,9% of 2026 BPJS notas, and a zero
+        there would read as "BPJS paid nothing" on a claim that is still running. Empty: this payer does not
+        claim at all, because the patient pays their own bill.
+
+        Before `penjamin.bpjs` the last two printed the same dash, so the question the register is most
+        useful for — which BPJS notas are still outstanding — could not be answered by looking at it.
       */}
       <td className="py-4 pr-8 text-right align-top tabular-nums">
-        {nota.klaim_sen === null ? t('accounting.noAmount') : <Sen value={nota.klaim_sen} />}
+        {!nota.penjamin.bpjs ? (
+          ''
+        ) : nota.klaim_sen === null ? (
+          t('accounting.noAmount')
+        ) : (
+          <Sen value={nota.klaim_sen} />
+        )}
       </td>
       <td className="py-4 text-right align-top tabular-nums">
-        {nota.bayar_sen === null ? t('accounting.noAmount') : <Sen value={nota.bayar_sen} />}
+        {!nota.penjamin.bpjs ? (
+          ''
+        ) : nota.bayar_sen === null ? (
+          t('accounting.noAmount')
+        ) : (
+          <Sen value={nota.bayar_sen} />
+        )}
       </td>
     </tr>
   );
