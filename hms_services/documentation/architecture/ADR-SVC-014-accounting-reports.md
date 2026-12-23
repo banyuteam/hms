@@ -198,6 +198,27 @@ Whatever is decided here becomes the pattern the next outward integration copies
     are genuinely doubled, so the stored tariff is already inflated and quoting the total alone overstates
     what is missing by about twice.
 
+15. **Adding a field to the accounting API is a breaking change, and the release order is part of the
+    contract** (added 2026-12-23). The reader uses `DisallowUnknownFields`, so one unrecognised field
+    discards the WHOLE response. On 23 December the accounting application began sending `penjamin.bpjs`
+    and `rasio_acuan_periode` while the running `hms-services` binary predated the structs that accept
+    them; both billing screens answered 503 with no code wrong anywhere and every test green on both sides.
+
+    The guard stays. Without it a RENAMED upstream field arrives silently as a zero value — an empty column,
+    no error, nobody suspicious — and that is the most expensive failure mode this system has: the missing
+    COA hierarchy went thirteen days unnoticed because the totals stayed right, and the API spec described a
+    field called `nomor` that is really `no_jurnal`, caught by comparing against a live response rather than
+    by any test. A loud 503 in the first minute is cheaper than a quiet blank column found months later.
+
+    So the ordering is a rule, not a habit: **rebuild and run `hms_services` first, then let the accounting
+    application send the new field.** Parsing a response that does not yet contain a field is fine — only
+    unknown fields are refused, not missing ones — so the Go side can always go first. The reverse order is
+    always 503.
+
+    The case, its symptoms, and the five causes ruled out on the day are written up in
+    `documentation/architecture/urutan-rilis-akuntansi.md` so the next person tracing a 503 does not repeat
+    the same search.
+
 ## Alternatives considered
 
 - **Rewrite accounting in Go under schema `finance`.** The cleanest end state and the one `finance_engine/README.md`
