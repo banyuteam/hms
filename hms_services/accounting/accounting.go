@@ -27,16 +27,17 @@ import (
 // second vocabulary (ADR-SVC-014 Decision 4). Aging is the reason this matters most: it carries counterparty names
 // and amounts owed per person, the most sensitive of the seven.
 const (
-	PermNeracaRead      = "accounting.neraca.read"
-	PermLabaRugiRead    = "accounting.laba_rugi.read"
-	PermNeracaSaldoRead = "accounting.neraca_saldo.read"
-	PermNeracaLajurRead = "accounting.neraca_lajur.read"
-	PermCashFlowRead    = "accounting.cash_flow.read"
-	PermBukuBesarRead   = "accounting.buku_besar.read"
-	PermAgingRead       = "accounting.aging.read"
-	PermAkunRead        = "accounting.akun.read"
-	PermBillingRead     = "accounting.billing.read"
-	PermBandingRead     = "accounting.banding_billing.read"
+	PermNeracaRead       = "accounting.neraca.read"
+	PermLabaRugiRead     = "accounting.laba_rugi.read"
+	PermNeracaSaldoRead  = "accounting.neraca_saldo.read"
+	PermNeracaLajurRead  = "accounting.neraca_lajur.read"
+	PermCashFlowRead     = "accounting.cash_flow.read"
+	PermBukuBesarRead    = "accounting.buku_besar.read"
+	PermBukuPembantuRead = "accounting.buku_pembantu.read"
+	PermAgingRead        = "accounting.aging.read"
+	PermAkunRead         = "accounting.akun.read"
+	PermBillingRead      = "accounting.billing.read"
+	PermBandingRead      = "accounting.banding_billing.read"
 )
 
 var Permissions = []iam.PermissionDef{
@@ -46,6 +47,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermNeracaLajurRead, Description: "View the worksheet (Neraca Lajur)"},
 	{Code: PermCashFlowRead, Description: "View the cash flow statement (Arus Kas)"},
 	{Code: PermBukuBesarRead, Description: "View the general ledger (Buku Besar), one account at a time"},
+	{Code: PermBukuPembantuRead, Description: "View the subsidiary ledger (Buku Pembantu), including counterparty names"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
@@ -85,6 +87,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/cash-flow", PermCashFlowRead, h.cashFlow)
 	route("GET /api/v1/accounting/buku-besar", PermBukuBesarRead, h.bukuBesar)
 	route("GET /api/v1/accounting/buku-besar/akun", PermBukuBesarRead, h.bukuBesarAkun)
+	route("GET /api/v1/accounting/buku-pembantu", PermBukuPembantuRead, h.bukuPembantu)
+	route("GET /api/v1/accounting/buku-pembantu/pilihan", PermBukuPembantuRead, h.bukuPembantuPilihan)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
@@ -546,6 +550,97 @@ func (h *Handler) bukuBesarAkun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// SubsidiaryRow is one counterparty inside an account: what it owed at the start, what moved, what is left.
+type SubsidiaryRow struct {
+	Code    string      `json:"kode"`
+	Opening json.Number `json:"awal"`
+	Debit   json.Number `json:"debet"`
+	Credit  json.Number `json:"kredit"`
+	Closing json.Number `json:"akhir"`
+}
+
+// SubsidiaryTotals is one set of the four columns: the subsidiary ledger's own total, or the account's position
+// in the general ledger, which are the two things D70 puts side by side.
+type SubsidiaryTotals struct {
+	Opening json.Number `json:"awal"`
+	Debit   json.Number `json:"debet"`
+	Credit  json.Number `json:"kredit"`
+	Closing json.Number `json:"akhir"`
+}
+
+// SubsidiaryAccount names the account the report is about.
+type SubsidiaryAccount struct {
+	ID         int     `json:"id"`
+	Code       string  `json:"kode"`
+	Name       string  `json:"nama"`
+	NormalSide *string `json:"saldo_normal"`
+}
+
+// Subsidiary is GET /api/v1/laporan/buku-pembantu: an account's balance broken down by counterparty.
+//
+// Ledger and Difference are not optional extras. Accounting decision D70 is that a subsidiary ledger which does
+// not agree with its parent account is a wrong subsidiary ledger, and that this must be readable without being
+// looked for — so the comparison travels with the figures every time, including when it agrees. Sent only when
+// it disagrees, a reader could not tell "agrees" from "not checked".
+//
+// OpeningFrom is the date the per-counterparty opening balances were taken from, and null means they were never
+// imported — in which case every opening figure is zero for that reason, not because nothing was owed. It
+// belongs in the answer because the opening column cannot be judged without it.
+type Subsidiary struct {
+	Period      Period            `json:"periode"`
+	Account     SubsidiaryAccount `json:"akun"`
+	OpeningFrom *string           `json:"batas_saldo_awal"`
+	Rows        []SubsidiaryRow   `json:"baris"`
+	Total       SubsidiaryTotals  `json:"jumlah"`
+	Ledger      SubsidiaryTotals  `json:"buku_besar"`
+	Difference  json.Number       `json:"selisih"`
+}
+
+// SubsidiaryOption is one choice in the subsidiary ledger's account picker.
+type SubsidiaryOption struct {
+	ID   int    `json:"id"`
+	Code string `json:"kode"`
+	Name string `json:"nama"`
+}
+
+// SubsidiaryAccounts is the picker. The accounting application derives it from what exists rather than from a
+// list written anywhere, so neither side carries a list that goes stale the day finance adds an account.
+type SubsidiaryAccounts struct {
+	Accounts    []SubsidiaryOption `json:"akun"`
+	OpeningFrom *string            `json:"batas_saldo_awal"`
+}
+
+// bukuPembantu requires an account, for the same reason bukuBesar does: without one the request is every
+// counterparty in every account at once.
+func (h *Handler) bukuPembantu(w http.ResponseWriter, r *http.Request) {
+	accountID := r.URL.Query().Get("account_id")
+	if n, err := strconv.Atoi(accountID); err != nil || n <= 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"account_id is required: every counterparty in every account is thousands of rows.")
+		return
+	}
+
+	var out Subsidiary
+	if h.report(w, r, "/api/v1/laporan/buku-pembantu", "buku-pembantu", PermBukuPembantuRead, &out,
+		url.Values{"account_id": {accountID}}) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// bukuPembantuPilihan serves the account picker. Audited like the report: it reveals which accounts are broken
+// down by counterparty, which is little, but the trail costs one row.
+func (h *Handler) bukuPembantuPilihan(w http.ResponseWriter, r *http.Request) {
+	var out SubsidiaryAccounts
+	if err := h.reader.Get(r.Context(), "/api/v1/laporan/buku-pembantu/pilihan", nil, &out); err != nil {
+		h.failed(w, "buku-pembantu-pilihan", err)
+		return
+	}
+	if h.record(w, r, PermBukuPembantuRead, "buku-pembantu:pilihan",
+		map[string]string{"report": "buku-pembantu-pilihan"}) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
 }
 
 // ChartAccount is one account in the chart of accounts, as the accounting application's own Daftar Akun screen

@@ -87,9 +87,11 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 			"per_akun":{"baris":[],"belum_terpetakan_sen":0,"belum_terpetakan":[],"tanpa_status_sen":0,
 			"tarif_pengurangan_sen":0,"tarif_penjumlahan_sen":0,"cocok":true},
 			"ditolak":{"nota":0,"tarif_sen":0,"per_jenis":[]}}`,
-		"/api/v1/billing":         `{"jumlah":0,"halaman":1,"per_halaman":25,"total_tarif_sen":0,"baris":[]}`,
-		"/api/v1/billing/pilihan": `{"periode":[],"penjamin":[]}`,
-		"/api/v1/laporan/aging":   agingBody,
+		"/api/v1/billing":                       `{"jumlah":0,"halaman":1,"per_halaman":25,"total_tarif_sen":0,"baris":[]}`,
+		"/api/v1/billing/pilihan":               `{"periode":[],"penjamin":[]}`,
+		"/api/v1/laporan/aging":                 agingBody,
+		"/api/v1/laporan/buku-pembantu":         subsidiaryBody,
+		"/api/v1/laporan/buku-pembantu/pilihan": subsidiaryOptionsBody,
 	}
 	body, ok := bodies[path]
 	if !ok {
@@ -117,6 +119,8 @@ var reports = []report{
 	{"/api/v1/accounting/cash-flow?year=2026&month=11", PermCashFlowRead},
 	{"/api/v1/accounting/buku-besar?year=2026&month=11&account_id=3", PermBukuBesarRead},
 	{"/api/v1/accounting/buku-besar/akun?year=2026&month=11", PermBukuBesarRead},
+	{"/api/v1/accounting/buku-pembantu?year=2026&month=11&account_id=3", PermBukuPembantuRead},
+	{"/api/v1/accounting/buku-pembantu/pilihan", PermBukuPembantuRead},
 	{"/api/v1/accounting/aging?type=receivable", PermAgingRead},
 	{"/api/v1/accounting/akun", PermAkunRead},
 	{"/api/v1/accounting/billing", PermBillingRead},

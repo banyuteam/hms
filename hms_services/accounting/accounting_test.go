@@ -277,6 +277,92 @@ func TestMixedSubtotalBalancesStayNullThroughTheHandler(t *testing.T) {
 	}
 }
 
+// subsidiaryBody is the shape LaporanApiController::bukuPembantu() sends, with synthetic figures. Two
+// counterparties, a total, the general ledger's own position beside it, and the difference between them — the
+// three that D70 requires to travel together.
+const subsidiaryBody = `{
+  "periode": {"tahun":2026,"bulan":1},
+  "akun": {"id":3,"kode":"2.111","nama":"Hutang Obat","saldo_normal":"credit"},
+  "batas_saldo_awal": "2025-12-31",
+  "baris": [
+    {"kode":"PT. ANTARMITRA SEMBADA","awal":100,"debet":53.5,"kredit":76,"akhir":122.5},
+    {"kode":"PT. AOMA PRIMA MEDIKA","awal":0,"debet":1.5,"kredit":0,"akhir":-1.5}],
+  "jumlah": {"awal":100,"debet":55,"kredit":76,"akhir":121},
+  "buku_besar": {"awal":100,"debet":55,"kredit":76,"akhir":121},
+  "selisih": 0
+}`
+
+// subsidiaryOptionsBody is the account picker, derived by the accounting application from what exists.
+const subsidiaryOptionsBody = `{
+  "akun": [{"id":3,"kode":"2.111","nama":"Hutang Obat"}],
+  "batas_saldo_awal": "2025-12-31"
+}`
+
+// The same guard the ageing contract has, for the same reason: a fixture written from this side can only hold
+// what this side already knows.
+func TestSubsidiaryContractReadsTheWholePayload(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(subsidiaryBody))
+	dec.DisallowUnknownFields()
+	var out Subsidiary
+	if err := dec.Decode(&out); err != nil {
+		t.Fatalf("the accounting payload no longer fits this package's contract: %v", err)
+	}
+	// D70: the comparison is part of the answer, not an extra. A reader must be able to tell "agrees" from
+	// "not checked", and only a figure that is always present can do that.
+	if out.Total.Closing.String() != "121" || out.Ledger.Closing.String() != "121" {
+		t.Errorf("total %q, ledger %q", out.Total.Closing, out.Ledger.Closing)
+	}
+	if out.Difference.String() != "0" {
+		t.Errorf("difference should be present even when it is zero, got %q", out.Difference)
+	}
+	// Null here means the per-counterparty opening balances were never imported, which is why every opening
+	// figure would be zero. A reader cannot judge the opening column without it.
+	if out.OpeningFrom == nil || *out.OpeningFrom != "2025-12-31" {
+		t.Errorf("opening boundary: %v", out.OpeningFrom)
+	}
+}
+
+func TestSubsidiaryRefusesARequestWithoutAnAccount(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = subsidiaryBody
+
+	// Without an account this is every counterparty in every account at once — refused here rather than
+	// answered slowly, the same rule the general ledger already follows.
+	w := call(h.bukuPembantu, "/api/v1/accounting/buku-pembantu?year=2026&month=1")
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("no account_id: status %d, want 400", w.Code)
+	}
+	if rd.gotPth != "" {
+		t.Errorf("it should not have asked upstream at all, but asked for %q", rd.gotPth)
+	}
+}
+
+func TestSubsidiaryAuditNamesTheAccountAndNotItsCounterparties(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = subsidiaryBody
+
+	if w := call(h.bukuPembantu, "/api/v1/accounting/buku-pembantu?year=2026&month=1&account_id=3"); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if len(au.events) != 1 {
+		t.Fatalf("audit %+v", au.events)
+	}
+	ev := au.events[0]
+	if ev.Action != PermBukuPembantuRead {
+		t.Errorf("action %q", ev.Action)
+	}
+	// The trail records that someone read this account's breakdown, never whose names were in it. Counterparty
+	// names are the whole point of this report and exactly what must not end up in the audit row.
+	for k, v := range ev.Detail {
+		if strings.Contains(v, "ANTARMITRA") || strings.Contains(v, "AOMA") {
+			t.Errorf("detail %s carries a counterparty name: %q", k, v)
+		}
+	}
+	if ev.Detail["account_id"] != "3" {
+		t.Errorf("detail should name the account: %+v", ev.Detail)
+	}
+}
+
 // agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
 // the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
 // no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends
@@ -384,18 +470,20 @@ func TestEveryReportAudits(t *testing.T) {
 			bare = bare[:i]
 		}
 		fn := map[string]http.HandlerFunc{
-			"/api/v1/accounting/neraca":          h.neraca,
-			"/api/v1/accounting/laba-rugi":       h.labaRugi,
-			"/api/v1/accounting/neraca-saldo":    h.neracaSaldo,
-			"/api/v1/accounting/neraca-lajur":    h.neracaLajur,
-			"/api/v1/accounting/cash-flow":       h.cashFlow,
-			"/api/v1/accounting/buku-besar":      h.bukuBesar,
-			"/api/v1/accounting/buku-besar/akun": h.bukuBesarAkun,
-			"/api/v1/accounting/aging":           h.aging,
-			"/api/v1/accounting/akun":            h.akun,
-			"/api/v1/accounting/billing":         h.billing,
-			"/api/v1/accounting/billing/pilihan": h.billingPilihan,
-			"/api/v1/accounting/banding-billing": h.bandingBilling,
+			"/api/v1/accounting/neraca":                h.neraca,
+			"/api/v1/accounting/laba-rugi":             h.labaRugi,
+			"/api/v1/accounting/neraca-saldo":          h.neracaSaldo,
+			"/api/v1/accounting/neraca-lajur":          h.neracaLajur,
+			"/api/v1/accounting/cash-flow":             h.cashFlow,
+			"/api/v1/accounting/buku-besar":            h.bukuBesar,
+			"/api/v1/accounting/buku-besar/akun":       h.bukuBesarAkun,
+			"/api/v1/accounting/aging":                 h.aging,
+			"/api/v1/accounting/buku-pembantu":         h.bukuPembantu,
+			"/api/v1/accounting/buku-pembantu/pilihan": h.bukuPembantuPilihan,
+			"/api/v1/accounting/akun":                  h.akun,
+			"/api/v1/accounting/billing":               h.billing,
+			"/api/v1/accounting/billing/pilihan":       h.billingPilihan,
+			"/api/v1/accounting/banding-billing":       h.bandingBilling,
 		}[bare]
 		if fn == nil {
 			t.Errorf("%s: no handler in this test; add it", bare)
