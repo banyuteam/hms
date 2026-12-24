@@ -538,9 +538,8 @@ const ageingBucket = z.object({
   max: z.number().nullable(),
 });
 
-const ageingRow = z.object({
-  name: z.string(),
-  penjamin: z.string().nullable(),
+/** The bands and the total. The foot of the table carries exactly this and no more. */
+const ageingTotals = z.object({
   current: z.number(),
   b31_60: z.number(),
   b61_90: z.number(),
@@ -548,6 +547,12 @@ const ageingRow = z.object({
   over180: z.number(),
   tanpa_tanggal: z.number(),
   total: z.number(),
+});
+
+/** A counterparty's line: the same figures, plus who owes them. */
+const ageingRow = ageingTotals.extend({
+  name: z.string(),
+  penjamin: z.string().nullable(),
 });
 export type AgeingRow = z.infer<typeof ageingRow>;
 
@@ -592,7 +597,8 @@ const ageingPayableCoverage = z.object({
 const ageingSchema = z.object({
   type: z.string(),
   rows: z.array(ageingRow),
-  grand_total: ageingRow,
+  // Not a row: a total belongs to no counterparty, so it has no name and no payer.
+  grand_total: ageingTotals,
   buckets: z.record(ageingBucket),
   // Written out for a reader ("30 September 2026"), not the ISO date that was asked for. Display it; never send
   // it back as as_of_date.

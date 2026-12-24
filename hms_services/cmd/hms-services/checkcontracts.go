@@ -81,8 +81,10 @@ func checkAccountingContracts(ctx context.Context, lookup config.Lookup, args []
 		{"neraca-lajur", "/api/v1/laporan/neraca-lajur", period, func() any { return new(accounting.Worksheet) }},
 		{"cash-flow", "/api/v1/laporan/cash-flow", period, func() any { return new(accounting.CashFlow) }},
 		{"akun", "/api/v1/akun", nil, func() any { return new(accounting.ChartOfAccounts) }},
+		// "lolos" takes lolos, ditolak or semua — not a boolean. The first run of this command sent "1" and
+		// got a 422, which is the command being wrong rather than the contract, and worth the comment.
 		{"billing", "/api/v1/billing", url.Values{
-			"lolos": {"1"}, "halaman": {"1"}, "per_halaman": {"25"},
+			"lolos": {"lolos"}, "halaman": {"1"}, "per_halaman": {"25"},
 		}, func() any { return new(accounting.BillingList) }},
 		{"billing/pilihan", "/api/v1/billing/pilihan", nil, func() any { return new(accounting.BillingFilters) }},
 		{"banding-billing", "/api/v1/laporan/banding-billing",

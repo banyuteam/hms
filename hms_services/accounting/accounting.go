@@ -321,6 +321,20 @@ type AgeingRow struct {
 	Total    json.Number `json:"total"`
 }
 
+// AgeingTotals is the foot of the table, and it is deliberately NOT an AgeingRow. The accounting application
+// sends the bands and the total and nothing else: a total belongs to no counterparty, so it carries no name and
+// no payer. Giving it a row's shape made this service answer with an empty name and a null payer that the books
+// never sent — found by check-accounting-contracts on its first run against the live system.
+type AgeingTotals struct {
+	Current  json.Number `json:"current"`
+	B31To60  json.Number `json:"b31_60"`
+	B61To90  json.Number `json:"b61_90"`
+	B91To180 json.Number `json:"b91_180"`
+	Over180  json.Number `json:"over180"`
+	Undated  json.Number `json:"tanpa_tanggal"`
+	Total    json.Number `json:"total"`
+}
+
 // AgeingCoverageAccount is one receivable account compared against what the collections register records for it.
 type AgeingCoverageAccount struct {
 	Code         string      `json:"code"`
@@ -388,7 +402,7 @@ type AgeingOverpayment struct {
 type Ageing struct {
 	Type            string                  `json:"type"`
 	Rows            []AgeingRow             `json:"rows"`
-	GrandTotal      AgeingRow               `json:"grand_total"`
+	GrandTotal      AgeingTotals            `json:"grand_total"`
 	Buckets         map[string]AgeingBucket `json:"buckets"`
 	AsOfDate        string                  `json:"as_of_date"`
 	Coverage        *AgeingCoverage         `json:"cakupan"`

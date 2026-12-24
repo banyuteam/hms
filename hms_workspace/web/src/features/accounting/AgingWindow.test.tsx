@@ -29,7 +29,8 @@ const receivable = {
     { ...zero, name: 'PT SATU', penjamin: 'BPJS KESEHATAN', b91_180: 300, total: 300 },
     { ...zero, name: 'PT DUA', penjamin: '-', tanpa_tanggal: 125, total: 125 },
   ],
-  grand_total: { ...zero, name: '', penjamin: null, b91_180: 300, tanpa_tanggal: 125, total: 425 },
+  // No name and no payer: that is what the accounting application sends for the foot of the table.
+  grand_total: { ...zero, b91_180: 300, tanpa_tanggal: 125, total: 425 },
   buckets,
   as_of_date: '30 September 2026',
   cakupan: {
@@ -57,7 +58,7 @@ const receivable = {
 const payable = {
   type: 'payable',
   rows: [{ ...zero, name: 'CV LIMA', penjamin: null, tanpa_tanggal: 900, total: 900 }],
-  grand_total: { ...zero, name: '', penjamin: null, tanpa_tanggal: 900, total: 900 },
+  grand_total: { ...zero, tanpa_tanggal: 900, total: 900 },
   buckets,
   as_of_date: '30 September 2026',
   cakupan: null,
