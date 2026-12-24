@@ -234,6 +234,49 @@ func TestBukuBesarRequiresAccount(t *testing.T) {
 	}
 }
 
+// A mixed-direction subtotal has no lawful figure, so the accounting application sends null for its balances
+// rather than zero. This package must hand that null onward untouched.
+//
+// Decoding alone proves nothing here, which is why this test marshals as well: JSON null decoded into a
+// json.Number is a no-op that leaves "", and "" marshals back out as 0. The reader would accept the response,
+// every field would be present, nothing would error — and the API would answer "the balance is nothing" where
+// the books say "there is no answer". A screen of our own happens to ignore the figure on these rows, so the
+// lie was invisible from inside HMS; it would not have been from any other reader of the API.
+func TestMixedSubtotalBalancesStayNullThroughTheHandler(t *testing.T) {
+	const row = `{"account_id":7,"code":"7.000","name":"Pendapatan & Biaya Lain-Lain","type":"revenue",
+	  "normal_side":null,"is_header":true,"depth":1,"parent_id":null,
+	  "opening_balance":null,"debit_amount":1200.5,"credit_amount":900,"closing_balance":null,
+	  "subtotal_turunan":true,"subtotal_campuran":true}`
+
+	dec := json.NewDecoder(strings.NewReader(row))
+	dec.DisallowUnknownFields()
+	var in TrialBalanceRow
+	if err := dec.Decode(&in); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if in.OpeningBalance != nil || in.ClosingBalance != nil {
+		t.Errorf("a balance that is absent must stay absent, got opening=%v closing=%v",
+			in.OpeningBalance, in.ClosingBalance)
+	}
+	// Debit is debit whichever way the children run, so the movement columns are still figures.
+	if in.DebitAmount.String() != "1200.5" {
+		t.Errorf("debit: %q", in.DebitAmount)
+	}
+
+	out, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, want := range []string{`"opening_balance":null`, `"closing_balance":null`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("want %s in the handler's answer, got %s", want, out)
+		}
+	}
+	if strings.Contains(string(out), `"opening_balance":0`) {
+		t.Errorf("zero is a real amount and this row has none: %s", out)
+	}
+}
+
 // agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
 // the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
 // no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends

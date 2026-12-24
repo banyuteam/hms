@@ -164,20 +164,25 @@ type IncomeStatement struct {
 // SubtotalTurunan marks a group row, whose figures already contain its children's: summing rows with it set
 // double-counts.
 type TrialBalanceRow struct {
-	AccountID        int         `json:"account_id"`
-	Code             string      `json:"code"`
-	Name             string      `json:"name"`
-	Type             string      `json:"type"`
-	NormalSide       *string     `json:"normal_side"`
-	IsHeader         bool        `json:"is_header"`
-	Depth            int         `json:"depth"`
-	ParentID         *int        `json:"parent_id"`
-	OpeningBalance   json.Number `json:"opening_balance"`
-	DebitAmount      json.Number `json:"debit_amount"`
-	CreditAmount     json.Number `json:"credit_amount"`
-	ClosingBalance   json.Number `json:"closing_balance"`
-	SubtotalTurunan  bool        `json:"subtotal_turunan"`
-	SubtotalCampuran bool        `json:"subtotal_campuran"`
+	AccountID  int     `json:"account_id"`
+	Code       string  `json:"code"`
+	Name       string  `json:"name"`
+	Type       string  `json:"type"`
+	NormalSide *string `json:"normal_side"`
+	IsHeader   bool    `json:"is_header"`
+	Depth      int     `json:"depth"`
+	ParentID   *int    `json:"parent_id"`
+	// Null on a mixed-direction subtotal, where no lawful figure exists — not zero, which is a real amount and
+	// invites the column to be added up. Pointers because `json.Number` is a string underneath: JSON null
+	// decodes into it as a no-op, leaving "", which then marshals back out as 0 and quietly turns "there is no
+	// answer" into "the answer is nothing". The movement columns stay non-pointer; debit is debit whichever way
+	// the children run, so those are always a figure.
+	OpeningBalance   *json.Number `json:"opening_balance"`
+	DebitAmount      json.Number  `json:"debit_amount"`
+	CreditAmount     json.Number  `json:"credit_amount"`
+	ClosingBalance   *json.Number `json:"closing_balance"`
+	SubtotalTurunan  bool         `json:"subtotal_turunan"`
+	SubtotalCampuran bool         `json:"subtotal_campuran"`
 }
 
 type TrialBalance struct {

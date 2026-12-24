@@ -321,9 +321,16 @@ function BarisNeracaSaldo({
   locale: string;
   dash: string;
 }) {
-  // A mixed subtotal has no lawful figure, so every amount cell shows an em dash. Not zero: zero reads as "nothing
-  // here" and invites someone to add the column up.
-  const nilai = (v: number) => (row.subtotal_campuran ? dash : money(v, locale));
+  // An em dash exactly where the server sent null, and nowhere else. Null is how the accounting application says
+  // no lawful figure exists — on a mixed-direction subtotal, where the balances would be sums of opposite signs.
+  // Not zero: zero is a real amount and invites someone to add the column up.
+  //
+  // The movement columns are NOT dashed on those rows, because debit is debit whichever way the children run and
+  // the accounting application prints them. This screen used to dash all four, which hid two lawful figures; it
+  // looked right only because `opening_balance` and `closing_balance` reached it as 0 rather than null, and a
+  // dash was the only way left to avoid printing four zeros. `subtotal_campuran` is the reason a balance is
+  // absent, never the signal — the server says which figures do not exist, and this screen does not re-derive it.
+  const nilai = (v: number | null) => (v === null ? dash : money(v, locale));
 
   // Group rows already contain their children's figures. Set apart so the eye does not sum a column that is
   // already summed — the accounting application's own screens do the same.

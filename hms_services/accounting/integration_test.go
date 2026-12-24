@@ -52,8 +52,18 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 		"/api/v1/laporan/laba-rugi": `{"periode":{"tahun":2026,"bulan":11},
 			"pendapatan":[],"hpp":[],"beban":[],"biaya_lain":[],"pajak":[],
 			"total":{"pendapatan":0,"hpp":0,"beban":0,"biaya_lain":0,"pajak":0,"laba_kotor":0,"laba_operasi":0,"laba_rugi":0}}`,
+		// One ordinary row and one mixed-direction subtotal, whose balances are null rather than zero. An empty
+		// rows array would exercise none of the row shape, and it is in the rows that the awkward cases live.
 		"/api/v1/laporan/neraca-saldo": `{"periode":{"tahun":2026,"bulan":11},
-			"data":{"rows":[],"total_debit":0,"total_credit":0,"is_balanced":true,"period_year":2026,"period_month":11}}`,
+			"data":{"rows":[
+			  {"account_id":1,"code":"1.110","name":"Kas","type":"asset","normal_side":"debit","is_header":false,
+			   "depth":2,"parent_id":9,"opening_balance":100,"debit_amount":50,"credit_amount":20,
+			   "closing_balance":130,"subtotal_turunan":false,"subtotal_campuran":false},
+			  {"account_id":7,"code":"7.000","name":"Pendapatan & Biaya Lain-Lain","type":"revenue",
+			   "normal_side":null,"is_header":true,"depth":1,"parent_id":null,"opening_balance":null,
+			   "debit_amount":12,"credit_amount":9,"closing_balance":null,
+			   "subtotal_turunan":true,"subtotal_campuran":true}],
+			"total_debit":62,"total_credit":29,"is_balanced":false,"period_year":2026,"period_month":11}}`,
 		"/api/v1/laporan/neraca-lajur": `{"periode":{"tahun":2026,"bulan":11},
 			"data":{"rows":[],
 			"totals":{"ns_debit":0,"ns_credit":0,"lr_debit":0,"lr_credit":0,"ner_debit":0,"ner_credit":0},

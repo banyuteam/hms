@@ -94,10 +94,12 @@ const trialBalanceRow = z.object({
   is_header: z.boolean(),
   depth: z.number(),
   parent_id: z.number().nullable(),
-  opening_balance: z.number(),
+  // Null on a mixed-direction subtotal: there is no lawful balance for such a row, and zero is a real amount.
+  // The movement columns stay numbers — debit is debit whichever way the children run.
+  opening_balance: z.number().nullable(),
   debit_amount: z.number(),
   credit_amount: z.number(),
-  closing_balance: z.number(),
+  closing_balance: z.number().nullable(),
   subtotal_turunan: z.boolean(),
   subtotal_campuran: z.boolean(),
 });

@@ -13,9 +13,25 @@ const balanceSheet = {
   periode: { tahun: 2026, bulan: 11 },
   aset: {
     baris: [
-      { kode: '1.110', nama: 'Kas Bendahara', tipe: 'asset', saldo_normal: 'debit', depth: 2, is_header: false, nilai: 1000 },
+      {
+        kode: '1.110',
+        nama: 'Kas Bendahara',
+        tipe: 'asset',
+        saldo_normal: 'debit',
+        depth: 2,
+        is_header: false,
+        nilai: 1000,
+      },
       // A contra account arrives negative, and the sign must survive to the screen: it is what makes the column add up.
-      { kode: '1.260', nama: 'Akum. Penyusutan', tipe: 'asset', saldo_normal: 'credit', depth: 2, is_header: false, nilai: -400 },
+      {
+        kode: '1.260',
+        nama: 'Akum. Penyusutan',
+        tipe: 'asset',
+        saldo_normal: 'credit',
+        depth: 2,
+        is_header: false,
+        nilai: -400,
+      },
     ],
     total: 600,
   },
@@ -30,15 +46,29 @@ const balanceSheet = {
 const incomeStatement = {
   periode: { tahun: 2026, bulan: 11 },
   pendapatan: [
-    { kode: '4.100', nama: 'Pendapatan Rawat Jalan', tipe: 'revenue', saldo_normal: 'credit', depth: 2, is_header: false, nilai: 900 },
+    {
+      kode: '4.100',
+      nama: 'Pendapatan Rawat Jalan',
+      tipe: 'revenue',
+      saldo_normal: 'credit',
+      depth: 2,
+      is_header: false,
+      nilai: 900,
+    },
   ],
   hpp: [],
   beban: [],
   biaya_lain: [],
   pajak: [],
   total: {
-    pendapatan: 900, hpp: 0, beban: 0, biaya_lain: 0, pajak: 0,
-    laba_kotor: 900, laba_operasi: 900, laba_rugi: 900,
+    pendapatan: 900,
+    hpp: 0,
+    beban: 0,
+    biaya_lain: 0,
+    pajak: 0,
+    laba_kotor: 900,
+    laba_operasi: 900,
+    laba_rugi: 900,
   },
 };
 
@@ -52,19 +82,51 @@ const trialBalance = {
   data: {
     rows: [
       {
-        account_id: 1, code: '1.110', name: 'Kas Bendahara', type: 'asset', normal_side: 'debit',
-        is_header: false, depth: 2, parent_id: 9, opening_balance: 500, debit_amount: 700,
-        credit_amount: 200, closing_balance: 1000, subtotal_turunan: false, subtotal_campuran: false,
+        account_id: 1,
+        code: '1.110',
+        name: 'Kas Bendahara',
+        type: 'asset',
+        normal_side: 'debit',
+        is_header: false,
+        depth: 2,
+        parent_id: 9,
+        opening_balance: 500,
+        debit_amount: 700,
+        credit_amount: 200,
+        closing_balance: 1000,
+        subtotal_turunan: false,
+        subtotal_campuran: false,
       },
       {
-        account_id: 9, code: '1.100', name: 'Aktiva Lancar', type: 'asset', normal_side: 'debit',
-        is_header: true, depth: 1, parent_id: null, opening_balance: 500, debit_amount: 700,
-        credit_amount: 200, closing_balance: 1000, subtotal_turunan: true, subtotal_campuran: false,
+        account_id: 9,
+        code: '1.100',
+        name: 'Aktiva Lancar',
+        type: 'asset',
+        normal_side: 'debit',
+        is_header: true,
+        depth: 1,
+        parent_id: null,
+        opening_balance: 500,
+        debit_amount: 700,
+        credit_amount: 200,
+        closing_balance: 1000,
+        subtotal_turunan: true,
+        subtotal_campuran: false,
       },
       {
-        account_id: 7, code: '7.000', name: 'Pendapatan & Biaya Lain-Lain', type: 'revenue',
-        normal_side: null, is_header: true, depth: 1, parent_id: null, opening_balance: 0,
-        debit_amount: 0, credit_amount: 0, closing_balance: 0, subtotal_turunan: true,
+        account_id: 7,
+        code: '7.000',
+        name: 'Pendapatan & Biaya Lain-Lain',
+        type: 'revenue',
+        normal_side: null,
+        is_header: true,
+        depth: 1,
+        parent_id: null,
+        opening_balance: null,
+        debit_amount: 120,
+        credit_amount: 90,
+        closing_balance: null,
+        subtotal_turunan: true,
         subtotal_campuran: true,
       },
     ],
@@ -119,15 +181,44 @@ const worksheet = {
   data: {
     rows: [
       {
-        code: '1.110', name: 'Kas Bendahara', type: 'asset', turunan: false,
-        ns_debit: 1000, ns_credit: 0, lr_debit: 0, lr_credit: 0, ner_debit: 1000, ner_credit: 0,
+        code: '1.110',
+        name: 'Kas Bendahara',
+        type: 'asset',
+        turunan: false,
+        ns_debit: 1000,
+        ns_credit: 0,
+        lr_debit: 0,
+        lr_credit: 0,
+        ner_debit: 1000,
+        ner_credit: 0,
       },
     ],
-    totals: { ns_debit: 1000, ns_credit: 1000, lr_debit: 600, lr_credit: 400, ner_debit: 400, ner_credit: 600 },
+    totals: {
+      ns_debit: 1000,
+      ns_credit: 1000,
+      lr_debit: 600,
+      lr_credit: 400,
+      ner_debit: 400,
+      ner_credit: 600,
+    },
     penyeimbang: { lr_debit: 0, lr_credit: 200, ner_debit: 200, ner_credit: 0 },
-    totals_akhir: { ns_debit: 1000, ns_credit: 1000, lr_debit: 600, lr_credit: 600, ner_debit: 600, ner_credit: 600 },
+    totals_akhir: {
+      ns_debit: 1000,
+      ns_credit: 1000,
+      lr_debit: 600,
+      lr_credit: 600,
+      ner_debit: 600,
+      ner_credit: 600,
+    },
     jembatan: { ns: 100, lr: 0, ner: 100 },
-    totals_konvensi: { ns_debit: 900, ns_credit: 900, lr_debit: 600, lr_credit: 600, ner_debit: 500, ner_credit: 500 },
+    totals_konvensi: {
+      ns_debit: 900,
+      ns_credit: 900,
+      lr_debit: 600,
+      lr_credit: 600,
+      ner_debit: 500,
+      ner_credit: 500,
+    },
     laba_rugi: -200,
     laba_tahun_lalu: 0,
     year: 2026,
@@ -157,8 +248,14 @@ const ledger = {
       saldo_akhir: 4000,
       baris: [
         {
-          id: 5001, tanggal: '2026-11-02', no_jurnal: 'JNL-2026-000001', jenis: 'kas',
-          keterangan: 'Setoran tunai', kode_pembantu: null, debit: 3000, kredit: 0,
+          id: 5001,
+          tanggal: '2026-11-02',
+          no_jurnal: 'JNL-2026-000001',
+          jenis: 'kas',
+          keterangan: 'Setoran tunai',
+          kode_pembantu: null,
+          debit: 3000,
+          kredit: 0,
         },
       ],
     },
@@ -259,11 +356,18 @@ describe('AccountingWindow (financial reports)', () => {
     expect(await screen.findByText('Kas Bendahara')).toBeInTheDocument();
     expect(urls()[0]).toContain('/api/v1/accounting/neraca-saldo');
 
-    // 7.000 sums revenue and expense, so the accounting application reports no figure for it. Four amount cells,
-    // four dashes — and none of them a 0.00, which would read as "this subtotal is nil".
+    // 7.000 sums revenue and expense, so its BALANCES have no lawful value and arrive as null: two dashes, and
+    // no 0.00, which would read as "this subtotal is nil".
+    //
+    // Its movement columns keep their figures. Debit is debit whichever way the children run, and the accounting
+    // application prints them, so dashing them here would hide two lawful numbers. This assertion used to demand
+    // four dashes; that was correct only while Go turned the nulls into zeros on the way out, leaving a dash as
+    // the only way to avoid printing four zeros.
     const campuran = screen.getByText('Pendapatan & Biaya Lain-Lain').closest('tr')!;
-    expect(within(campuran).getAllByText('—')).toHaveLength(4);
+    expect(within(campuran).getAllByText('—')).toHaveLength(2);
     expect(within(campuran).queryByText('0.00')).not.toBeInTheDocument();
+    expect(within(campuran).getByText('120.00')).toBeInTheDocument();
+    expect(within(campuran).getByText('90.00')).toBeInTheDocument();
 
     // An ordinary row still shows its figures.
     const kas = screen.getByText('Kas Bendahara').closest('tr')!;
@@ -360,9 +464,7 @@ describe('AccountingWindow (financial reports)', () => {
     expect(screen.queryByText('Net profit')).not.toBeInTheDocument();
 
     resourceCache.clear();
-    fetchMock.mockResolvedValue(
-      ok({ ...worksheet, data: { ...worksheet.data, laba_rugi: 200 } }),
-    );
+    fetchMock.mockResolvedValue(ok({ ...worksheet, data: { ...worksheet.data, laba_rugi: 200 } }));
     const { unmount } = show(['accounting.neraca_lajur.read']);
     expect(await screen.findAllByText('Net profit')).not.toHaveLength(0);
     unmount();
@@ -406,7 +508,10 @@ describe('AccountingWindow (financial reports)', () => {
         ok(
           key === firstPeriod[0]
             ? ledgerAccounts
-            : { periode: { tahun: 2026, bulan: 10 }, akun: [{ id: 9, kode: '2.110', nama: 'Hutang Usaha' }] },
+            : {
+                periode: { tahun: 2026, bulan: 10 },
+                akun: [{ id: 9, kode: '2.110', nama: 'Hutang Usaha' }],
+              },
         ),
       );
     });
@@ -438,6 +543,8 @@ describe('AccountingWindow (financial reports)', () => {
     await userEvent.selectOptions(select, other!.value);
 
     const [year, month] = other!.value.split('-');
-    expect(urls().some((u) => u.includes(`year=${year}`) && u.includes(`month=${month}`))).toBe(true);
+    expect(urls().some((u) => u.includes(`year=${year}`) && u.includes(`month=${month}`))).toBe(
+      true,
+    );
   });
 });
