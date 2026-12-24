@@ -233,7 +233,7 @@
   "pembantu.total": "JUMLAH",
   "pembantu.noRows": "Akun ini tidak punya kode pembantu pada periode tersebut.",
   "pembantu.openingFrom": "Saldo awal per kode pembantu diambil dari posisi {date}.",
-  "pembantu.noOpening": "Saldo awal per kode pembantu belum pernah diimpor, jadi seluruh kolom Saldo Awal bernilai nol karena itu — bukan karena tidak ada yang terutang. Saldo Akhir ikut meleset sebesar posisi pembukanya.",
+  "pembantu.noOpening": "Saldo awal per kode pembantu belum pernah diimpor. Kolom Saldo Awal tetap berisi karena dihitung dari jurnal sebelum periode ini — tetapi posisi pembukanya tidak terpecah per pihak: jurnal saldo awal tidak menyebut kode pembantu, jadi seluruhnya jatuh ke satu baris (tanpa kode pembantu). Perbandingan di bawah tetap cocok karena kedua sisinya berasal dari jurnal yang sama, jadi cocok di sini bukan berarti rinciannya lengkap.",
   "pembantu.compare.title": "Perbandingan dengan buku besar",
   "pembantu.compare.subsidiary": "Jumlah buku pembantu",
   "pembantu.compare.ledger": "Saldo akun di buku besar",

@@ -141,7 +141,15 @@ describe('SubsidiaryWindow', () => {
     vi.stubGlobal('fetch', fetchMock);
     show(['accounting.buku_pembantu.read']);
 
-    // A zero that means "unknown" is exactly the kind of figure people go on to build on.
-    expect(await screen.findByText(/not because nothing was owed/)).toBeInTheDocument();
+    // The first version of this message said every opening figure would be zero. It is not: with no import
+    // the opening is still computed from the journals, and what is missing is the SPLIT — the opening journal
+    // names no helper code, so the whole opening position sits in one row. Written from the screen rather
+    // than from the code, and wrong until the screen was looked at.
+    expect(
+      await screen.findByText(/the opening position is not split by counterparty/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/agreement here does not mean the breakdown is complete/),
+    ).toBeInTheDocument();
   });
 });

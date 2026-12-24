@@ -233,7 +233,7 @@
   "pembantu.total": "TOTAL",
   "pembantu.noRows": "This account has no counterparties in that period.",
   "pembantu.openingFrom": "Opening balances per counterparty are taken from the position on {date}.",
-  "pembantu.noOpening": "Opening balances per counterparty have never been imported, so every figure in the Opening column is zero for that reason — not because nothing was owed. Closing is out by the opening position too.",
+  "pembantu.noOpening": "Opening balances per counterparty have never been imported. The Opening column is still filled, because it is computed from the journals before this period — but the opening position is not split by counterparty: the opening journal names no helper code, so all of it lands in one row. The comparison below still agrees because both sides come from the same journals, so agreement here does not mean the breakdown is complete.",
   "pembantu.compare.title": "Compared with the general ledger",
   "pembantu.compare.subsidiary": "Subsidiary total",
   "pembantu.compare.ledger": "Account balance in the ledger",
