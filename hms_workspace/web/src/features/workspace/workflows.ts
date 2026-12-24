@@ -23,6 +23,7 @@ export const WORKFLOWS = {
   'billing-register': 'accounting-billing',
   'banding-billing': 'accounting-banding',
   aging: 'accounting-aging',
+  'subsidiary-ledger': 'accounting-subsidiary',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;

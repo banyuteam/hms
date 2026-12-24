@@ -19,6 +19,7 @@ export const ACCOUNTING_PERMISSIONS = {
   billing: 'accounting.billing.read',
   banding: 'accounting.banding_billing.read',
   aging: 'accounting.aging.read',
+  pembantu: 'accounting.buku_pembantu.read',
 } as const;
 
 const period = z.object({ tahun: z.number(), bulan: z.number() });
@@ -620,4 +621,64 @@ export type AgeingKind = 'receivable' | 'payable';
 
 export async function getAgeing(type: AgeingKind, asOfDate?: string): Promise<Ageing> {
   return parse(ageingSchema, await liveGet('/accounting/aging', { type, as_of_date: asOfDate }));
+}
+
+/**
+ * Subsidiary ledger (`GET /accounting/buku-pembantu`): one account's balance broken down by counterparty.
+ *
+ * `jumlah`, `buku_besar` and `selisih` arrive every time, including when they agree. Accounting decision D70:
+ * a subsidiary ledger that does not agree with its parent account is a wrong subsidiary ledger, and that has
+ * to be readable without being looked for. Sent only on disagreement, a reader could not tell "agrees" from
+ * "not checked".
+ *
+ * `batas_saldo_awal` is null when the per-counterparty opening balances were never imported. Then every
+ * opening figure is zero for that reason rather than because nothing was owed, and the screen has to say so —
+ * a zero column that means "unknown" is the kind of figure people build on.
+ */
+const subsidiaryTotals = z.object({
+  awal: z.number(),
+  debet: z.number(),
+  kredit: z.number(),
+  akhir: z.number(),
+});
+
+const subsidiaryRow = subsidiaryTotals.extend({ kode: z.string() });
+export type SubsidiaryRow = z.infer<typeof subsidiaryRow>;
+
+const subsidiarySchema = z.object({
+  periode: period,
+  akun: z.object({
+    id: z.number(),
+    kode: z.string(),
+    nama: z.string(),
+    saldo_normal: z.string().nullable(),
+  }),
+  batas_saldo_awal: z.string().nullable(),
+  baris: z.array(subsidiaryRow),
+  jumlah: subsidiaryTotals,
+  buku_besar: subsidiaryTotals,
+  selisih: z.number(),
+});
+export type Subsidiary = z.infer<typeof subsidiarySchema>;
+
+const subsidiaryAccountsSchema = z.object({
+  akun: z.array(z.object({ id: z.number(), kode: z.string(), nama: z.string() })),
+  batas_saldo_awal: z.string().nullable(),
+});
+export type SubsidiaryAccounts = z.infer<typeof subsidiaryAccountsSchema>;
+
+export async function getSubsidiary(
+  year: number,
+  month: number,
+  accountId: number,
+): Promise<Subsidiary> {
+  return parse(
+    subsidiarySchema,
+    await liveGet('/accounting/buku-pembantu', { year, month, account_id: accountId }),
+  );
+}
+
+/** The accounts that have a subsidiary ledger. Not period-scoped: it is derived from what exists at all. */
+export async function getSubsidiaryAccounts(): Promise<SubsidiaryAccounts> {
+  return parse(subsidiaryAccountsSchema, await liveGet('/accounting/buku-pembantu/pilihan'));
 }

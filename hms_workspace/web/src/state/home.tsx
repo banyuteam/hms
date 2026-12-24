@@ -39,7 +39,8 @@ export type WindowKind =
   | 'accounting-chart'
   | 'accounting-billing'
   | 'accounting-banding'
-  | 'accounting-aging';
+  | 'accounting-aging'
+  | 'accounting-subsidiary';
 export type WindowMode = 'floating' | 'tiled' | 'maximized' | 'minimized';
 export type RestoreMode = 'floating' | 'tiled';
 
@@ -116,6 +117,7 @@ const DEFAULT_SIZE: Partial<Record<WindowKind, { w: number; h: number }>> = {
   'accounting-billing': { w: 1280, h: 760 },
   'accounting-banding': { w: 1280, h: 800 },
   'accounting-aging': { w: 1360, h: 800 },
+  'accounting-subsidiary': { w: 1100, h: 760 },
 };
 
 export const initialHomeState: HomeState = {

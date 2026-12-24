@@ -8,6 +8,7 @@ import { TariffWindow } from '@/features/tariffs/TariffWindow';
 import { AccountingWindow } from '@/features/accounting/AccountingWindow';
 import { AgingWindow } from '@/features/accounting/AgingWindow';
 import { BandingBillingWindow } from '@/features/accounting/BandingBillingWindow';
+import { SubsidiaryWindow } from '@/features/accounting/SubsidiaryWindow';
 import { BillingWindow } from '@/features/accounting/BillingWindow';
 import { ChartOfAccountsWindow } from '@/features/accounting/ChartOfAccountsWindow';
 import { WindowOpenerProvider, type WindowState } from '@/state/home';
@@ -56,5 +57,7 @@ function Content({ win }: { win: WindowState }) {
       return <BandingBillingWindow key={win.id} />;
     case 'accounting-aging':
       return <AgingWindow key={win.id} />;
+    case 'accounting-subsidiary':
+      return <SubsidiaryWindow key={win.id} />;
   }
 }
