@@ -307,4 +307,7 @@ Whatever is decided here becomes the pattern the next outward integration copies
 - [x] PostgreSQL integration tests, as the other modules have.
 - [ ] Web: the Keuangan window reads through `/api`, and hides what the session may not see — the shell already
       does this elsewhere (`emr.payer.forbidden`).
+- [x] `check-accounting-contracts`: every contract compared against the running accounting application, in both
+      directions, reporting unknown fields, fields no longer sent, and nulls answered with a value. Tests cannot
+      do this — a fixture written from this side only ever contains what this side already knows.
 - [ ] Owner: the rights matrix; the base URL per environment; the service account.

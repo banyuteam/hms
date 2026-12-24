@@ -74,7 +74,7 @@ func run(args []string) error {
 	}
 	rest := global.Args()
 	if len(rest) == 0 {
-		return errors.New("usage: hms-services [-env-file FILE] serve | legacy-bridge | healthcheck | setup-organization | check-legacy-key | check-clinical-read | check-bill-sources | inventory-legacy-schema | bootstrap-admin | check-python-worker")
+		return errors.New("usage: hms-services [-env-file FILE] serve | legacy-bridge | healthcheck | setup-organization | check-legacy-key | check-clinical-read | check-bill-sources | check-accounting-contracts | inventory-legacy-schema | bootstrap-admin | check-python-worker")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -95,6 +95,8 @@ func run(args []string) error {
 		return checkClinicalRead(ctx, lookup)
 	case "check-bill-sources":
 		return checkBillSources(ctx, lookup, rest[1:])
+	case "check-accounting-contracts":
+		return checkAccountingContracts(ctx, lookup, rest[1:])
 	case "inventory-legacy-schema":
 		return inventoryLegacySchema(ctx, lookup, rest[1:])
 	case "check-python-worker":

@@ -139,3 +139,45 @@ sama.
 Yang pertama ketahuan dalam hitungan menit karena ada dua layar yang memakainya.
 Yang kedua diam berminggu-minggu karena tidak ada yang memakainya. Endpoint yang
 belum punya pemakai tidak terbukti bekerja hanya karena tesnya hijau.
+
+---
+
+## Perintah pemeriksa: `check-accounting-contracts`
+
+Dua kejadian di atas sama-sama ditemukan dengan membaca sumber sisi seberang
+dengan tangan. Itu tidak bisa diandalkan berulang, jadi sekarang ada
+perintahnya:
+
+```
+hms-services -env-file .env check-accounting-contracts [-year N -month N] [-account-id N]
+```
+
+Ia meminta setiap laporan yang dibaca servis ini dari aplikasi akuntansi yang
+**sedang berjalan**, lalu membandingkan jawabannya dengan struct yang
+menerimanya. Tanpa `-year`/`-month` ia memakai bulan lalu — periode berjalan
+bisa sah-sah saja kosong, dan laporan kosong tidak punya baris, padahal di
+barislah medan-medan yang merepotkan tinggal.
+
+Tiga ketidakcocokan yang dilaporkannya:
+
+| Laporan | Artinya |
+|---|---|
+| `UNKNOWN` | server mengirim medan yang tidak dikenal — seluruh respons dibuang, endpointnya 503 |
+| `MISSING` | kita mengharapkan medan yang tidak dikirim — tiba sebagai nilai kosong, tanpa galat |
+| `FLATTENED` | server mengirim null, kita menjawab dengan nilai |
+
+Yang pertama berisik dan murah ditemukan. Dua yang lain diam, dan dua-duanya
+sudah pernah terjadi di sistem ini.
+
+Keluarannya **jalur dan hitungan saja** — tidak ada satu pun nilai dari respons
+yang dicetak, jadi laporannya aman ditempel ke chat atau issue tanpa ikut
+membawa pasien, pihak ketiga, atau angka.
+
+Perbandingannya dilakukan atas **hasil decode yang ditulis kembali**, bukan
+atas struct lewat refleksi. Yang diukur jawaban yang benar-benar sampai ke
+pembaca, lengkap dengan apa pun yang dilakukan tag json, pointer dan medan yang
+dihilangkan terhadapnya.
+
+Jalankan sebelum rilis, dan sesudah aplikasi akuntansi berubah. Logika
+pembandingnya ada di `integrations/accounting/contractdiff.go` dengan tesnya
+sendiri; perintahnya hanya mengambil dan mencetak.
