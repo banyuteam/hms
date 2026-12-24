@@ -135,8 +135,9 @@ describe('AgingWindow', () => {
   it('says the remaining difference is unexplained rather than printing it bare', async () => {
     vi.stubEnv('VITE_DATA_SOURCE', 'bff');
     show(['accounting.aging.read']);
+    // The wording that goes with it is asserted by the D76 test below; here only that the figure itself is
+    // printed rather than rounded away or hidden behind a word.
     expect(await screen.findByText(/-59\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/runs the other way, and that has no explanation/)).toBeInTheDocument();
   });
 
   it('lists overpayments, which the ageing itself leaves out', async () => {
@@ -145,6 +146,48 @@ describe('AgingWindow', () => {
     const row = await screen.findByRole('row', { name: /PT EMPAT/ });
     // No invoice date is said in words, never as an empty cell that reads as "nothing owed".
     expect(within(row).getByText('no date')).toBeInTheDocument();
+  });
+
+  it('shows arrears, overpayments and the net as three figures, never one (D78)', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.aging.read']);
+
+    // The bands hold only what is still owed, so the foot of the table is the arrears alone. A reader who
+    // takes that for the whole picture never learns that money belonging to someone else is being held.
+    // Scoped to the block: the arrears figure is deliberately the same number as the table's foot, so an
+    // unscoped query would match twice and prove nothing about this block.
+    await screen.findByRole('heading', { name: 'Overpayments' });
+    const block = screen.getByRole('heading', { name: 'Overpayments' }).closest('section')!;
+    expect(within(block).getByText('Arrears')).toBeInTheDocument();
+    expect(within(block).getByText('425.00')).toBeInTheDocument();
+    expect(within(block).getByText('Overpaid')).toBeInTheDocument();
+    expect(within(block).getByText('-26.00')).toBeInTheDocument();
+    expect(within(block).getByText('Net')).toBeInTheDocument();
+    expect(within(block).getByText('399.00')).toBeInTheDocument();
+  });
+
+  it('names each receivable account in the coverage block, not only their sum (D76)', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.aging.read']);
+
+    // A single total cannot say which account the difference sits in, and that is the first question asked
+    // of it.
+    const row = await screen.findByRole('row', { name: /Piutang Contoh/ });
+    expect(within(row).getByText('1.141')).toBeInTheDocument();
+    expect(within(row).getByText('1,700.00')).toBeInTheDocument();
+    expect(within(row).getByText('42')).toBeInTheDocument();
+  });
+
+  it('says plainly that coverage cannot explain a negative remaining difference (D76)', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.aging.read']);
+
+    // The fixture's remaining difference is negative: the register is larger than the ledger outside BPJS,
+    // which a narrower scope cannot produce. Hedging it as "roughly agrees" would close an open question.
+    expect(await screen.findByText(/coverage is not the explanation/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/runs the other way, and that has no explanation/),
+    ).not.toBeInTheDocument();
   });
 
   it('on the payable side it explains why the bands are empty instead of showing an empty table', async () => {

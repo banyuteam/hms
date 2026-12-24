@@ -152,6 +152,19 @@ function Report({ data, kind, locale }: { data: Ageing; kind: AgeingKind; locale
       {data.kelebihan_bayar.length > 0 && (
         <section className="flex flex-col gap-8">
           <h3 className="type-title m-0">{t('aging.over.title')}</h3>
+          {/*
+            Accounting decision D78: three figures, never one. The bands hold only what is still owed, so the
+            foot of the table is the arrears alone — and a reader who takes that as the whole picture never
+            learns that money belonging to someone else is being held. The overpayments are summed here from
+            the list below rather than asked of the server, because the server sends the list and no total,
+            and inventing a field it does not send is the other failure this codebase keeps finding.
+          */}
+          <dl className="m-0 grid grid-cols-[auto_auto] gap-x-16 gap-y-4 justify-self-start">
+            <Fact label={t('aging.net.arrears')} value={rp(data.grand_total.total)} />
+            <Fact label={t('aging.net.over')} value={rp(overpaid(data))} />
+            <Fact label={t('aging.net.net')} value={rp(data.grand_total.total + overpaid(data))} />
+          </dl>
+          <p className="type-caption m-0 max-w-[90ch] text-ink-muted">{t('aging.net.note')}</p>
           <p className="type-caption m-0 max-w-[90ch] text-ink-muted">{t('aging.over.note')}</p>
           <table className="type-body w-full max-w-[720px] border-collapse">
             <thead>
@@ -184,6 +197,11 @@ function Report({ data, kind, locale }: { data: Ageing; kind: AgeingKind; locale
 
 type Rp = (v: number) => string;
 
+/** What is being held on someone else's behalf, as a negative figure, straight from the rows on screen. */
+function overpaid(data: Ageing): number {
+  return data.kelebihan_bayar.reduce((sum, o) => sum + o.kelebihan, 0);
+}
+
 /** D76, receivable side: why the register and the ledger differ, measured rather than asserted. */
 function Coverage({ c, rp }: { c: NonNullable<Ageing['cakupan']>; rp: Rp }) {
   const { t } = useI18n();
@@ -200,7 +218,12 @@ function Coverage({ c, rp }: { c: NonNullable<Ageing['cakupan']>; rp: Rp }) {
         <Fact label={t('aging.coverage.remaining')} value={rp(c.sisa_selisih)} />
       </dl>
       <p className="type-caption m-0 max-w-[90ch] text-ink-muted">
-        {t('aging.coverage.remainingNote')}
+        {/*
+          D76 again: when the register is larger than the ledger outside BPJS, coverage cannot be the
+          explanation — a narrower scope can only produce a smaller figure. Saying so plainly is the point of
+          the decision; a measurement that quietly reads as "roughly agrees" closes a question that is open.
+        */}
+        {c.sisa_selisih < 0 ? t('aging.coverage.unexplained') : t('aging.coverage.remainingNote')}
       </p>
       {c.tercatat_luar_baris > 0 && (
         <p className="type-caption m-0 max-w-[90ch] text-ink-muted">
@@ -210,6 +233,32 @@ function Coverage({ c, rp }: { c: NonNullable<Ageing['cakupan']>; rp: Rp }) {
           })}
         </p>
       )}
+      {/*
+        D76 asks for the balance of each receivable account, not only their sum. A single total cannot say
+        which account the difference sits in, and that is the first question anyone asks of it.
+      */}
+      <table className="type-body w-full max-w-[720px] border-collapse">
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th className="py-4 pr-8 font-medium">{t('aging.coverage.col.account')}</th>
+            <th className="py-4 pr-8 text-right font-medium">{t('aging.coverage.col.ledger')}</th>
+            <th className="py-4 pr-8 text-right font-medium">{t('aging.coverage.col.listed')}</th>
+            <th className="py-4 text-right font-medium">{t('aging.coverage.col.rows')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {c.rincian.map((a) => (
+            <tr key={a.code} className="border-b border-line">
+              <td className="py-4 pr-8 align-top">
+                <span className="tabular-nums text-ink-muted">{a.code}</span> {a.name}
+              </td>
+              <td className="py-4 pr-8 text-right align-top tabular-nums">{rp(a.saldo)}</td>
+              <td className="py-4 pr-8 text-right align-top tabular-nums">{rp(a.tercatat)}</td>
+              <td className="py-4 text-right align-top tabular-nums">{a.tercatat_baris}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
