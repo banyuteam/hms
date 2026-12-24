@@ -216,6 +216,7 @@
   "aging.over.col.date": "Invoice date",
   "aging.over.col.amount": "Amount",
   "pembantu.title": "Subsidiary Ledger",
+  "pembantu.title.dock": "Subsidiary",
   "pembantu.home.desc": "One account broken down by counterparty, with its comparison against the ledger",
   "pembantu.home.open": "Open subsidiary ledger",
   "pembantu.forbidden": "You do not have permission to view the subsidiary ledger.",

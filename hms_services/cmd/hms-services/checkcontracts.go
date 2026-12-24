@@ -94,11 +94,21 @@ func checkAccountingContracts(ctx context.Context, lookup config.Lookup, args []
 		{"aging/hutang", "/api/v1/laporan/aging",
 			url.Values{"type": {"payable"}}, func() any { return new(accounting.Ageing) }},
 	}
+	contracts = append(contracts, contract{
+		"buku-pembantu/pilihan", "/api/v1/laporan/buku-pembantu/pilihan", nil,
+		func() any { return new(accounting.SubsidiaryAccounts) },
+	})
 	if *accountID != "" {
-		contracts = append(contracts, contract{
-			"buku-besar", "/api/v1/laporan/buku-besar",
-			url.Values{"account_id": {*accountID}}, func() any { return new(accounting.Ledger) },
-		})
+		contracts = append(contracts,
+			contract{
+				"buku-besar", "/api/v1/laporan/buku-besar",
+				url.Values{"account_id": {*accountID}}, func() any { return new(accounting.Ledger) },
+			},
+			contract{
+				"buku-pembantu", "/api/v1/laporan/buku-pembantu",
+				url.Values{"account_id": {*accountID}}, func() any { return new(accounting.Subsidiary) },
+			},
+		)
 	}
 
 	fmt.Printf("accounting contracts, period %d-%02d\n\n", *year, *month)

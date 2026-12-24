@@ -6,6 +6,7 @@ import idEmr from './id/emr.json';
 import { dayPart, formatDate, formatTime } from './format';
 import { createTranslator } from './I18nProvider';
 import { parseMessage } from './icu';
+import { WINDOW_META } from '@/features/workspace/windowMeta';
 import { DEFAULT_LOCALE, MESSAGES } from './index';
 import { formatStored, formatStoredDate, isoStored, parseStored, readStored } from './storedTime';
 
@@ -42,6 +43,18 @@ describe('message catalogs (id is the default and fallback, en must mirror it)',
     for (const k of Object.keys(MESSAGES.id)) {
       expect(placeholders(MESSAGES.en[k] ?? ''), k).toBe(placeholders(MESSAGES.id[k] ?? ''));
     }
+  });
+
+  it('define a title and a dock label for every window kind', () => {
+    // dockLabel() builds `${titleKey}.dock` at run time, so the literal-key scan below cannot see it: a window
+    // can ship with its dock tab showing the raw key, and one did — `pembantu.title.dock` reached a screen.
+    const missing: string[] = [];
+    for (const [kind, meta] of Object.entries(WINDOW_META)) {
+      for (const key of [meta.titleKey, `${meta.titleKey}.dock`]) {
+        if (!(key in idCommon) && !(key in idEmr)) missing.push(`${kind} needs ${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it('define every literal key passed to t() in the source', () => {

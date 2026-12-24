@@ -216,6 +216,7 @@
   "aging.over.col.date": "Tanggal faktur",
   "aging.over.col.amount": "Nilai",
   "pembantu.title": "Buku Pembantu",
+  "pembantu.title.dock": "Buku Pembantu",
   "pembantu.home.desc": "Rincian saldo sebuah akun per kode pembantu, dengan perbandingannya terhadap buku besar",
   "pembantu.home.open": "Buka buku pembantu",
   "pembantu.forbidden": "Anda tidak memiliki izin untuk melihat buku pembantu.",
