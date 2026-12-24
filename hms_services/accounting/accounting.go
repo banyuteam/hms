@@ -1132,8 +1132,13 @@ func period(r *http.Request) (int, int, bool) {
 // has to rotate it or re-grant the permission.
 func (h *Handler) failed(w http.ResponseWriter, report string, err error) {
 	switch {
-	case errors.Is(err, integ.ErrUnauthorized):
-		h.logger.Error("accounting token refused; check the service account", "report", report)
+	case errors.Is(err, integ.ErrUnauthenticated):
+		h.logger.Error("accounting rejected the service token; it has to be reissued", "report", report)
+	case errors.Is(err, integ.ErrForbidden):
+		// Naming the report is the whole point: it says which permission the service account is missing, and
+		// `accounting:periksa-kesehatan --akun=` on the other side will name it exactly.
+		h.logger.Error("accounting accepted the token and refused the permission; grant it to the service account",
+			"report", report)
 	case errors.Is(err, integ.ErrNotFound):
 		h.logger.Error("accounting endpoint not found; version mismatch?", "report", report)
 	default:

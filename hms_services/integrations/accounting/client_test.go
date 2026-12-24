@@ -94,8 +94,10 @@ func TestStatusMapping(t *testing.T) {
 		status int
 		want   error
 	}{
-		{http.StatusUnauthorized, ErrUnauthorized},
-		{http.StatusForbidden, ErrUnauthorized},
+		// Two statuses, two errors, because they need opposite fixes: reissue the token, or grant the
+		// permission. Collapsed into one they read the same in a log, and that cost an investigation.
+		{http.StatusUnauthorized, ErrUnauthenticated},
+		{http.StatusForbidden, ErrForbidden},
 		{http.StatusNotFound, ErrNotFound},
 		{http.StatusInternalServerError, ErrUpstream},
 		{http.StatusBadGateway, ErrUpstream},

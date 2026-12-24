@@ -132,7 +132,7 @@ func TestPeriodIsBounded(t *testing.T) {
 }
 
 func TestUpstreamFailureIsOpaque(t *testing.T) {
-	for _, upstream := range []error{integ.ErrUpstream, integ.ErrUnauthorized, integ.ErrNotFound} {
+	for _, upstream := range []error{integ.ErrUpstream, integ.ErrUnauthenticated, integ.ErrForbidden, integ.ErrNotFound} {
 		h, rd, au := newHandler()
 		rd.err = upstream
 

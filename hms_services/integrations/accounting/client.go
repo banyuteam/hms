@@ -24,9 +24,18 @@ import (
 // application's own stack traces, hosts and SQL, and those must not reach a log that someone will paste into a
 // ticket, let alone the browser.
 var (
-	ErrUnauthorized = errors.New("accounting: token refused")
-	ErrNotFound     = errors.New("accounting: not found")
-	ErrUpstream     = errors.New("accounting: upstream failed")
+	// ErrUnauthenticated is 401: the accounting application does not accept the token at all. Someone has to
+	// rotate or reissue it.
+	ErrUnauthenticated = errors.New("accounting: token not accepted")
+	// ErrForbidden is 403: the token is accepted and the service account lacks the permission this endpoint
+	// needs. Someone has to grant it.
+	//
+	// Kept apart from ErrUnauthenticated because the two look identical from here and need opposite fixes, and
+	// collapsing them cost an investigation: ten endpoints working with the same token already said the token
+	// was fine, while the message still said "token refused".
+	ErrForbidden = errors.New("accounting: permission refused by the accounting application")
+	ErrNotFound  = errors.New("accounting: not found")
+	ErrUpstream  = errors.New("accounting: upstream failed")
 )
 
 // maxBody caps what is read from the accounting application. A balance sheet is tens of kilobytes; the general
@@ -94,10 +103,14 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, out 
 	}()
 
 	switch {
-	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+	case resp.StatusCode == http.StatusUnauthorized:
 		// Our service token, not the signed-in person: HMS already decided this person may read. Separate from
-		// ErrUpstream because it needs a human to rotate or re-grant something, not a retry.
-		return ErrUnauthorized
+		// ErrUpstream because it needs a human to reissue the token, not a retry.
+		return ErrUnauthenticated
+	case resp.StatusCode == http.StatusForbidden:
+		// The token is accepted; the service account is missing this endpoint's permission. A different fix
+		// from a bad token, which is why it is a different error.
+		return ErrForbidden
 	case resp.StatusCode == http.StatusNotFound:
 		return ErrNotFound
 	case resp.StatusCode != http.StatusOK:
