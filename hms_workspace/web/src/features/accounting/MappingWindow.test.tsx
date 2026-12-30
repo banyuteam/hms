@@ -38,6 +38,8 @@ const payers = {
 /** Two debtors whose names differ by one trailing space, and nothing else. */
 const debtors = {
   jumlah: 2,
+  total: 2,
+  belum_diputuskan: 1,
   halaman: 1,
   per_halaman: 25,
   baris: [
@@ -136,6 +138,20 @@ describe('DebtorMappingWindow', () => {
     await userEvent.click(screen.getByLabelText('Only the undecided'));
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(String(fetchMock.mock.calls[1]![0])).toContain('belum_diputuskan=1');
+  });
+
+  it('states how many are undecided out of the whole table, not out of the filter', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(<DebtorMappingWindow />, ['accounting.pemetaan_debitur.read']);
+
+    // 391 names on the real system, and before this the only way to learn how many were still waiting was to
+    // tick the filter and read the page count.
+    expect(await screen.findByText('1 of 2 not decided yet')).toBeInTheDocument();
+
+    // Still out of the whole table once filtered: "1 of 1" would lose the only good news the figure carries.
+    await userEvent.click(screen.getByLabelText('Only the undecided'));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('1 of 2 not decided yet')).toBeInTheDocument();
   });
 
   it('prints a settled debtor as zero, which is not the same as having none', async () => {

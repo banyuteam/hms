@@ -20,10 +20,17 @@ import { rupiahFromDecimal as money } from './money';
  * — unlike the receivables and payables registers — they are not twins: a payer carries two accounts and
  * fits on one page, a debtor carries one and runs to hundreds of rows.
  *
- * What both exist to show is the count of what nobody has decided yet. Until 24 December 2026 no one but
+ * They also answer DIFFERENT questions, and saying so is the point. A payer maps to a REVENUE account
+ * (4.101, 4.201 and their neighbours): where its billing is recognised. A debtor maps to a RECEIVABLE account
+ * (1.141-1.150): where what it owes is carried. Until 30 December 2026 this file called both of them
+ * receivable mappings, and a user was shown revenue accounts beneath a note blaming them for where the
+ * receivables sit.
+ *
+ * What both do show is the count of what nobody has decided yet. Until 24 December 2026 no one but
  * super_admin could open either screen in the accounting application, so decisions recorded for months as
- * "waiting for Keuangan" were in fact waiting for a permission that had never been created. A number on a
- * screen people can open is the cheapest guard against that happening again.
+ * "waiting for Keuangan" were in fact waiting for a permission that had never been created. The payers were
+ * settled on 17 December; the 391 debtors are the ones that were genuinely stuck. A number on a screen people
+ * can open is the cheapest guard against that happening again.
  *
  * An undecided mapping is never drawn as an empty cell. A blank reads as a value of nothing; these rows mean
  * nobody has looked, and the two deserve different words.
@@ -59,7 +66,7 @@ export function PayerMappingWindow() {
           <Undecided
             undecided={data.belum_diputuskan}
             total={data.jumlah}
-            note={t('pemetaan.undecided.note')}
+            note={t('pemetaanPenjamin.note')}
           />
 
           <div className="min-h-[240px] flex-1 overflow-auto">
@@ -152,6 +159,11 @@ export function DebtorMappingWindow() {
 
       {data && (
         <>
+          <Undecided
+            undecided={data.belum_diputuskan}
+            total={data.total}
+            note={t('pemetaanDebitur.note')}
+          />
           <p className="type-caption m-0 max-w-[90ch] text-ink-muted">
             {t('pemetaanDebitur.verbatim')}
           </p>

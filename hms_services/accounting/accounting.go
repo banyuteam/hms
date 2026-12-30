@@ -54,7 +54,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermBukuPembantuRead, Description: "View the subsidiary ledger (Buku Pembantu), including counterparty names"},
 	{Code: PermPiutangRead, Description: "View the receivables register, one row per invoice, naming debtors"},
 	{Code: PermHutangRead, Description: "View the payables register, one row per invoice, naming creditors"},
-	{Code: PermPemetaanPenjaminRead, Description: "View which payer (penjamin) maps to which receivable account"},
+	{Code: PermPemetaanPenjaminRead, Description: "View which payer (penjamin) maps to which revenue account"},
 	{Code: PermPemetaanDebiturRead, Description: "View which debtor maps to which receivable account, naming debtors"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
@@ -824,8 +824,14 @@ func (h *Handler) hutang(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// PayerMapping is one payer (penjamin) and the receivable accounts its invoices are posted to. Inpatient
-// and outpatient are mapped apart because the hospital bills them apart.
+// PayerMapping is one payer (penjamin) and the REVENUE accounts its billing is recognised in — 4.101, 4.201
+// and their neighbours, not the 1.14x receivable accounts. Inpatient and outpatient are mapped apart because
+// the hospital earns them apart.
+//
+// Stated in capitals because this package said "receivable" here until 30 December 2026, and the wrong word
+// travelled all the way onto the screen: a user was shown revenue accounts under a heading about receivables,
+// beside a note blaming this mapping for where the receivables sit. Payer maps to revenue; DEBTOR maps to
+// receivable. They are different questions with different answers.
 //
 // A null account is not a blank to be filled in silently: it means nobody has decided yet, and DecidedAt says
 // whether anyone ever looked. Those two are different states and the screen must not merge them.
@@ -839,9 +845,9 @@ type PayerMapping struct {
 	Note       *string         `json:"catatan"`
 }
 
-// PayerMappings is GET /api/v1/pemetaan/penjamin. Undecided is the figure worth reading: until 24 December
-// 2026 nobody but super_admin could open this screen in the accounting application, so the mapping decisions
-// recorded for months as "waiting for Keuangan" were in fact waiting for a permission that did not exist.
+// PayerMappings is GET /api/v1/pemetaan/penjamin. Undecided stood at 0 of 37 on 30 December 2026: all of
+// them were decided on 17 December. The figure travels anyway, because "none left" and "never measured" must
+// not look the same.
 type PayerMappings struct {
 	Count     int            `json:"jumlah"`
 	Undecided int            `json:"belum_diputuskan"`
@@ -862,12 +868,23 @@ type DebtorMapping struct {
 	Outstanding json.Number     `json:"sisa_piutang"`
 }
 
-// DebtorMappings is GET /api/v1/pemetaan/debitur, paginated. Count follows the filter, not the whole table.
+// DebtorMappings is GET /api/v1/pemetaan/debitur, paginated.
+//
+// Three counts with three jobs. Count follows the filter, because it is what decides the pages. Total and
+// Undecided do not, because the question they answer is not "how many are on screen" but "how many are still
+// waiting for someone" — and a Total that shrank with the filter would read "2 of 2 undecided", losing the
+// only good news the figure carries.
+//
+// This is the mapping that was genuinely stuck: until 24 December 2026 nobody but super_admin could open the
+// screen in the accounting application, so decisions recorded for months as "waiting for Keuangan" were in
+// fact waiting for a permission that had never been created.
 type DebtorMappings struct {
-	Count   int             `json:"jumlah"`
-	Page    int             `json:"halaman"`
-	PerPage int             `json:"per_halaman"`
-	Rows    []DebtorMapping `json:"baris"`
+	Count     int             `json:"jumlah"`
+	Total     int             `json:"total"`
+	Undecided int             `json:"belum_diputuskan"`
+	Page      int             `json:"halaman"`
+	PerPage   int             `json:"per_halaman"`
+	Rows      []DebtorMapping `json:"baris"`
 }
 
 func (h *Handler) pemetaanPenjamin(w http.ResponseWriter, r *http.Request) {
@@ -918,10 +935,11 @@ func (h *Handler) pemetaanDebitur(w http.ResponseWriter, r *http.Request) {
 	// Every row is a debtor's name and what they still owe. The trail keeps the shape of the request and none
 	// of its answer.
 	detail := map[string]string{
-		"report":  "pemetaan_debitur",
-		"page":    strconv.Itoa(page),
-		"rows":    strconv.Itoa(len(out.Rows)),
-		"matched": strconv.Itoa(out.Count),
+		"report":    "pemetaan_debitur",
+		"page":      strconv.Itoa(page),
+		"rows":      strconv.Itoa(len(out.Rows)),
+		"matched":   strconv.Itoa(out.Count),
+		"undecided": strconv.Itoa(out.Undecided),
 	}
 	if undecided != "" {
 		detail["undecided_only"] = "true"

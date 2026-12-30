@@ -499,7 +499,7 @@ const penjaminBody = `{
 }`
 
 const debiturBody = `{
-  "jumlah": 2, "halaman": 1, "per_halaman": 25,
+  "jumlah": 2, "total": 2, "belum_diputuskan": 1, "halaman": 1, "per_halaman": 25,
   "baris": [
     {"nama":"ASURANSI BRI LIFE RJ",
      "akun":{"id":14,"kode":"1.144","nama":"Piutang Pasien Asuransi"},
@@ -541,6 +541,10 @@ func TestMappingContractsReadTheWholePayload(t *testing.T) {
 	// A settled debtor still needs a mapping for the next invoice, so zero is a figure, not an absence.
 	if debtors.Rows[1].Outstanding.String() != "0" {
 		t.Errorf("settled debtor outstanding %q, want 0", debtors.Rows[1].Outstanding)
+	}
+	// Total must not follow the filter, or the screen reads "1 of 1 undecided" and loses the good half.
+	if debtors.Total != 2 || debtors.Undecided != 1 {
+		t.Errorf("total %d undecided %d, want 2 and 1", debtors.Total, debtors.Undecided)
 	}
 }
 

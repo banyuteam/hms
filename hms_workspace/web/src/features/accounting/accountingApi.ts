@@ -776,7 +776,12 @@ export async function getPayables(query: TagihanQuery = {}): Promise<Payables> {
 /* ------------------------------------------------------------------ mappings: penjamin and debitur ----- */
 
 /**
- * One payer and the receivable accounts its invoices are posted to, inpatient and outpatient apart.
+ * One payer and the REVENUE accounts its billing is recognised in — 4.101, 4.201 and their neighbours, not
+ * the 1.14x receivable accounts. Inpatient and outpatient are mapped apart because the hospital earns them
+ * apart.
+ *
+ * In capitals because this file said "receivable" until 30 December 2026 and the wrong word reached the
+ * screen. Payer maps to revenue; debtor maps to receivable.
  *
  * A null account means nobody has decided yet. `sudah_diputuskan` says whether anyone ever looked, and the
  * two must stay distinguishable on screen: "no account" and "decided there is none" are different answers.
@@ -816,8 +821,14 @@ const debtorMapping = z.object({
 });
 export type DebtorMapping = z.infer<typeof debtorMapping>;
 
+/**
+ * Three counts with three jobs: `jumlah` follows the filter because it decides the pages, `total` and
+ * `belum_diputuskan` do not, because they answer "how many are still waiting for someone".
+ */
 const debtorMappingsSchema = z.object({
   jumlah: z.number(),
+  total: z.number(),
+  belum_diputuskan: z.number(),
   halaman: z.number(),
   per_halaman: z.number(),
   baris: z.array(debtorMapping),
