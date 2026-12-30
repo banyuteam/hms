@@ -14,7 +14,7 @@ import {
   type TagihanRow,
   type TagihanStatus,
 } from './accountingApi';
-import { Coverage, Fact, PayableCoverage } from './Coverage';
+import { Coverage, PayableCoverage } from './Coverage';
 import { rupiahFromDecimal as money } from './money';
 
 export type RegisterKind = 'receivable' | 'payable';
@@ -88,7 +88,7 @@ export function RegisterWindow({ kind }: { kind: RegisterKind }) {
   const pages = data ? Math.max(1, Math.ceil(data.jumlah / data.per_halaman)) : 1;
 
   return (
-    <div className="flex h-full flex-col gap-16 overflow-auto p-16">
+    <div className="flex h-full flex-col gap-12 overflow-auto p-16">
       <div className="flex flex-wrap items-end gap-16">
         <div className={`${formStyles.field} max-w-[220px]`}>
           <label htmlFor={statusId}>{t('register.status')}</label>
@@ -135,7 +135,7 @@ export function RegisterWindow({ kind }: { kind: RegisterKind }) {
 
           <Totals data={data} rp={rp} />
 
-          <div className="overflow-auto">
+          <div className="min-h-[240px] flex-1 overflow-auto">
             <table className="type-body w-full border-collapse">
               <thead>
                 <tr className="border-b border-line text-left">
@@ -219,18 +219,29 @@ function Totals({ data, rp }: { data: Receivables | Payables; rp: (v: number) =>
   const { t } = useI18n();
   return (
     <section className="flex flex-col gap-8">
-      <dl className="m-0 grid grid-cols-[auto_auto] gap-x-16 gap-y-4 justify-self-start">
-        <Fact label={t('register.total.amount')} value={rp(data.total_nilai)} />
-        <Fact label={t('register.total.paid')} value={rp(data.total_dibayar)} />
-        <Fact label={t('register.total.outstanding')} value={rp(data.total_sisa)} />
+      {/* Side by side rather than stacked: four figures cost four lines of a window the rows need. */}
+      <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8">
+        <Stat label={t('register.total.amount')} value={rp(data.total_nilai)} />
+        <Stat label={t('register.total.paid')} value={rp(data.total_dibayar)} />
+        <Stat label={t('register.total.outstanding')} value={rp(data.total_sisa)} />
         {data.total_kelebihan_bayar !== 0 && (
-          <Fact label={t('register.total.overpaid')} value={rp(data.total_kelebihan_bayar)} />
+          <Stat label={t('register.total.overpaid')} value={rp(data.total_kelebihan_bayar)} />
         )}
       </dl>
       {data.total_kelebihan_bayar !== 0 && (
         <p className="type-caption m-0 max-w-[90ch] text-ink-muted">{t('register.total.note')}</p>
       )}
     </section>
+  );
+}
+
+/** One figure, label above value. The dt/dd pairing is what lets a reader — and a test — tie the two. */
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="type-caption m-0 text-ink-muted">{label}</dt>
+      <dd className="type-body m-0 tabular-nums">{value}</dd>
+    </div>
   );
 }
 

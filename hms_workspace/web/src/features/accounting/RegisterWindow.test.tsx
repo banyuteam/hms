@@ -178,6 +178,20 @@ describe('RegisterWindow', () => {
     expect(note.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('folds the coverage away without folding the measurement away', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.piutang.read']);
+
+    // Open to begin with, because D76 asks that the measurement be read before the totals. Foldable, because
+    // on a register of 1.198 invoices the breakdown left two rows visible.
+    const block = await screen.findByRole('group');
+    expect(block).toHaveAttribute('open');
+
+    // The headline sits in the summary, so shutting it hides the breakdown and not the number it is about.
+    const summary = within(block).getByText(/Coverage against the ledger/);
+    expect(summary.closest('summary')).toHaveTextContent('-1,154.00');
+  });
+
   it('keeps arrears and overpayments apart instead of netting them', async () => {
     vi.stubEnv('VITE_DATA_SOURCE', 'bff');
     show(['accounting.piutang.read']);

@@ -137,7 +137,10 @@ describe('AgingWindow', () => {
     show(['accounting.aging.read']);
     // The wording that goes with it is asserted by the D76 test below; here only that the figure itself is
     // printed rather than rounded away or hidden behind a word.
-    expect(await screen.findByText(/-59\.00/)).toBeInTheDocument();
+    //
+    // Twice, and both on purpose: once beside its label, once in the summary line so that folding the block
+    // away hides the breakdown and not the measurement.
+    expect(await screen.findAllByText(/-59\.00/)).toHaveLength(2);
   });
 
   it('lists overpayments, which the ageing itself leaves out', async () => {
