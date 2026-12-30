@@ -9,8 +9,12 @@ const ok = (body: unknown) => () =>
   Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 
 /**
- * 2026 with three months only: January shut, February's closing sent back, March open. April onwards never
- * received a journal — the server sends nothing for them, which is exactly the case this screen exists for.
+ * 2026 with three months only: January closed, February's closing sent back, March submitted and waiting.
+ * April onwards never received a journal — the server sends nothing for them, which is exactly one of the
+ * cases this screen exists for.
+ *
+ * March is the case that was got wrong on the real system: `terkunci` is true because posting has already
+ * stopped, but nobody has approved it, so `dikunci_pada` is null and `status` is the only thing that says so.
  */
 const periods = {
   jumlah: 3,
@@ -20,6 +24,7 @@ const periods = {
       bulan: 1,
       periode: '2026-01',
       terkunci: true,
+      status: 'locked',
       dikunci_pada: '2026-02-10T09:00:00+07:00',
       closing_diajukan_pada: '2026-02-08T09:00:00+07:00',
       closing_ditolak: false,
@@ -29,6 +34,7 @@ const periods = {
       bulan: 2,
       periode: '2026-02',
       terkunci: false,
+      status: 'open',
       dikunci_pada: null,
       closing_diajukan_pada: '2026-03-05T09:00:00+07:00',
       closing_ditolak: true,
@@ -37,9 +43,10 @@ const periods = {
       tahun: 2026,
       bulan: 3,
       periode: '2026-03',
-      terkunci: false,
+      terkunci: true,
+      status: 'pending_approval',
       dikunci_pada: null,
-      closing_diajukan_pada: null,
+      closing_diajukan_pada: '2026-12-22T09:00:00+07:00',
       closing_ditolak: false,
     },
   ],
@@ -122,6 +129,21 @@ describe('PeriodsWindow', () => {
     const february = within(await screen.findByRole('row', { name: /February/ }));
     expect(february.getByText('Sent back')).toBeInTheDocument();
     expect(february.queryByText(/Submitted/)).not.toBeInTheDocument();
+  });
+
+  it('tells a submitted closing apart from a closed month', async () => {
+    vi.stubEnv('VITE_DATA_SOURCE', 'bff');
+    show(['accounting.periode.read']);
+
+    // Both months carry terkunci: true, because a submitted closing already stops posting. Reading the flag
+    // alone calls March closed and makes its empty date column look like missing data — which is what this
+    // screen did to January 2026 on the real system.
+    const march = within(await screen.findByRole('row', { name: /March/ }));
+    expect(march.getByText('Awaiting approval')).toBeInTheDocument();
+    expect(march.queryByText('Closed')).not.toBeInTheDocument();
+
+    const january = within(screen.getByRole('row', { name: /January/ }));
+    expect(january.getByText('Closed')).toBeInTheDocument();
   });
 
   it('keeps the locking date and leaves no bare blank where there is none', async () => {

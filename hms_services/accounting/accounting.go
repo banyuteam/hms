@@ -958,6 +958,13 @@ func (h *Handler) pemetaanDebitur(w http.ResponseWriter, r *http.Request) {
 // either way, but one says "this report is about March" and the other "March is shut"; naming them alike
 // would make the wrong one compile.
 //
+// Status is the authority here, and it has THREE values, not two: "open", "pending_approval", "locked".
+// Locked and Lockedat cannot tell the last two apart — a closing that has only been SUBMITTED already stops
+// posting, so Locked is true while LockedAt is still null. The accounting model decides this from locked_by,
+// a column that never crosses this boundary because it is a person's name, which is why the decision is sent
+// rather than re-derived. Reading Locked alone calls a period that is waiting for approval "closed", and
+// reads the null date as missing data when the null IS the signal.
+//
 // Dates, never names. Who locked a period and who rejected a closing stay in the accounting application, and
 // so does the rejection text: it is a free sentence one colleague writes for another, not a field.
 //
@@ -968,6 +975,7 @@ type PeriodState struct {
 	Month              int     `json:"bulan"`
 	Period             string  `json:"periode"`
 	Locked             bool    `json:"terkunci"`
+	Status             string  `json:"status"`
 	LockedAt           *string `json:"dikunci_pada"`
 	ClosingSubmittedAt *string `json:"closing_diajukan_pada"`
 	ClosingRejected    bool    `json:"closing_ditolak"`

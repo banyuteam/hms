@@ -859,6 +859,12 @@ export async function getDebtorMappings(query: {
 /**
  * One accounting month and whether anything may still be posted into it.
  *
+ * `status` is the authority, and it has THREE values: a closing that has only been SUBMITTED already stops
+ * posting, so `terkunci` is true while `dikunci_pada` is still null. Reading `terkunci` alone calls a period
+ * that is waiting for approval "closed", and reads the null date as missing data when the null is the signal.
+ * The accounting model decides this from `locked_by`, which never crosses the boundary because it is a
+ * person's name — so the decision is sent, not re-derived here.
+ *
  * Dates, never names: who locked a period, who sent a closing back and why all stay in the accounting
  * application. `closing_ditolak` says a closing was returned; what was wrong with it is read there.
  */
@@ -867,6 +873,7 @@ const periodState = z.object({
   bulan: z.number(),
   periode: z.string(),
   terkunci: z.boolean(),
+  status: z.enum(['open', 'pending_approval', 'locked']),
   dikunci_pada: z.string().nullable(),
   closing_diajukan_pada: z.string().nullable(),
   closing_ditolak: z.boolean(),

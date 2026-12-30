@@ -600,13 +600,15 @@ func TestMappingAuditNamesNoDebtorAndNoPayer(t *testing.T) {
 const periodeBody = `{
   "jumlah": 3,
   "baris": [
-    {"tahun":2026,"bulan":1,"periode":"2026-01","terkunci":true,
+    {"tahun":2026,"bulan":1,"periode":"2026-01","terkunci":true,"status":"locked",
      "dikunci_pada":"2026-02-10T09:00:00+07:00",
      "closing_diajukan_pada":"2026-02-08T09:00:00+07:00","closing_ditolak":false},
-    {"tahun":2026,"bulan":2,"periode":"2026-02","terkunci":false,"dikunci_pada":null,
+    {"tahun":2026,"bulan":2,"periode":"2026-02","terkunci":false,"status":"open",
+     "dikunci_pada":null,
      "closing_diajukan_pada":"2026-03-05T09:00:00+07:00","closing_ditolak":true},
-    {"tahun":2026,"bulan":3,"periode":"2026-03","terkunci":false,"dikunci_pada":null,
-     "closing_diajukan_pada":null,"closing_ditolak":false}]
+    {"tahun":2026,"bulan":3,"periode":"2026-03","terkunci":true,"status":"pending_approval",
+     "dikunci_pada":null,
+     "closing_diajukan_pada":"2026-12-22T09:00:00+07:00","closing_ditolak":false}]
 }`
 
 func TestPeriodeContractReadsTheWholePayload(t *testing.T) {
@@ -617,13 +619,19 @@ func TestPeriodeContractReadsTheWholePayload(t *testing.T) {
 		t.Fatalf("period payload no longer fits this package's contract: %v", err)
 	}
 
-	// A rejected closing is a flag; the sentence explaining it never leaves the accounting application.
-	if !out.Rows[1].ClosingRejected || out.Rows[1].Locked {
-		t.Errorf("a period whose closing was sent back is not locked: %+v", out.Rows[1])
+	// A rejected closing is a flag; the sentence explaining it never leaves the accounting application. A
+	// period sent back is open again, which is the whole consequence of the rejection.
+	if !out.Rows[1].ClosingRejected || out.Rows[1].Locked || out.Rows[1].Status != "open" {
+		t.Errorf("a period whose closing was sent back is open: %+v", out.Rows[1])
 	}
 	// D52: three rows for a year that has twelve months. The gap is a fact, not a hole to fill here.
 	if out.Count != 3 {
 		t.Errorf("count %d, want 3 — periods exist only where a journal arrived", out.Count)
+	}
+	// March stops posting and has no locking date: submitted, not closed. Locked alone cannot say that, and
+	// a reader who tried would call it closed and read the null date as a fault.
+	if out.Rows[2].Status != "pending_approval" || !out.Rows[2].Locked || out.Rows[2].LockedAt != nil {
+		t.Errorf("a submitted closing is locked, undated and pending: %+v", out.Rows[2])
 	}
 }
 

@@ -18,6 +18,10 @@ import { ACCOUNTING_PERMISSIONS, getPeriods, type PeriodState } from './accounti
  *
  * Months still ahead are said to have not begun rather than to be missing, and they are left out of the
  * count. A year is not failing because December has not happened yet.
+ *
+ * The state comes from `status`, never from `terkunci`. A closing that has only been submitted already stops
+ * posting, so `terkunci` is true for both "waiting for approval" and "closed" — this screen called January
+ * 2026 locked when it had been submitted eight days earlier and approved by nobody.
  */
 export function PeriodsWindow() {
   const { t, locale } = useI18n();
@@ -125,7 +129,10 @@ export function PeriodsWindow() {
   );
 }
 
-/** Four states, and the one that matters most is the one the server said nothing about. */
+/**
+ * Five states. Two of them the server says nothing about, and two of them share `terkunci: true` — which is
+ * why this reads `status` and not the flag.
+ */
 function State({ row, elapsed }: { row: PeriodState | null; elapsed: boolean }) {
   const { t } = useI18n();
   if (row === null)
@@ -134,7 +141,8 @@ function State({ row, elapsed }: { row: PeriodState | null; elapsed: boolean }) 
         {elapsed ? t('periode.state.noJournal') : t('periode.state.future')}
       </span>
     );
-  return <>{row.terkunci ? t('periode.state.locked') : t('periode.state.open')}</>;
+  if (row.status === 'pending_approval') return <>{t('periode.state.pending')}</>;
+  return <>{row.status === 'locked' ? t('periode.state.locked') : t('periode.state.open')}</>;
 }
 
 function Closing({ row, day }: { row: PeriodState | null; day: (iso: string) => string }) {
