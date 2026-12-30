@@ -22,6 +22,7 @@ export const ACCOUNTING_PERMISSIONS = {
   hutang: 'accounting.hutang.read',
   pemetaanPenjamin: 'accounting.pemetaan_penjamin.read',
   pemetaanDebitur: 'accounting.pemetaan_debitur.read',
+  periode: 'accounting.periode.read',
   aging: 'accounting.aging.read',
   pembantu: 'accounting.buku_pembantu.read',
 } as const;
@@ -851,4 +852,35 @@ export async function getDebtorMappings(query: {
       belum_diputuskan: query.belum_diputuskan ? '1' : undefined,
     }),
   );
+}
+
+/* ------------------------------------------------------------------ accounting periods ----------------- */
+
+/**
+ * One accounting month and whether anything may still be posted into it.
+ *
+ * Dates, never names: who locked a period, who sent a closing back and why all stay in the accounting
+ * application. `closing_ditolak` says a closing was returned; what was wrong with it is read there.
+ */
+const periodState = z.object({
+  tahun: z.number(),
+  bulan: z.number(),
+  periode: z.string(),
+  terkunci: z.boolean(),
+  dikunci_pada: z.string().nullable(),
+  closing_diajukan_pada: z.string().nullable(),
+  closing_ditolak: z.boolean(),
+});
+export type PeriodState = z.infer<typeof periodState>;
+
+/**
+ * A month with no row is NOT an open month. Periods are born when the first journal arrives (accounting
+ * decision D52), so a gap means no journal ever reached that month — a different fact, and the more
+ * alarming of the two for a month that has already passed.
+ */
+const periodStatesSchema = z.object({ jumlah: z.number(), baris: z.array(periodState) });
+export type PeriodStates = z.infer<typeof periodStatesSchema>;
+
+export async function getPeriods(): Promise<PeriodStates> {
+  return parse(periodStatesSchema, await liveGet('/accounting/periode'));
 }

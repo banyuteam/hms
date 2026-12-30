@@ -9,6 +9,7 @@ import { AccountingWindow } from '@/features/accounting/AccountingWindow';
 import { AgingWindow } from '@/features/accounting/AgingWindow';
 import { BandingBillingWindow } from '@/features/accounting/BandingBillingWindow';
 import { DebtorMappingWindow, PayerMappingWindow } from '@/features/accounting/MappingWindow';
+import { PeriodsWindow } from '@/features/accounting/PeriodsWindow';
 import { RegisterWindow } from '@/features/accounting/RegisterWindow';
 import { SubsidiaryWindow } from '@/features/accounting/SubsidiaryWindow';
 import { BillingWindow } from '@/features/accounting/BillingWindow';
@@ -69,5 +70,7 @@ function Content({ win }: { win: WindowState }) {
       return <PayerMappingWindow key={win.id} />;
     case 'accounting-debtor-mapping':
       return <DebtorMappingWindow key={win.id} />;
+    case 'accounting-periods':
+      return <PeriodsWindow key={win.id} />;
   }
 }

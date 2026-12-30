@@ -44,7 +44,8 @@ export type WindowKind =
   | 'accounting-receivables'
   | 'accounting-payables'
   | 'accounting-payer-mapping'
-  | 'accounting-debtor-mapping';
+  | 'accounting-debtor-mapping'
+  | 'accounting-periods';
 export type WindowMode = 'floating' | 'tiled' | 'maximized' | 'minimized';
 export type RestoreMode = 'floating' | 'tiled';
 
@@ -126,6 +127,7 @@ const DEFAULT_SIZE: Partial<Record<WindowKind, { w: number; h: number }>> = {
   'accounting-payables': { w: 1200, h: 780 },
   'accounting-payer-mapping': { w: 1100, h: 740 },
   'accounting-debtor-mapping': { w: 1100, h: 780 },
+  'accounting-periods': { w: 900, h: 720 },
 };
 
 export const initialHomeState: HomeState = {

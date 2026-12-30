@@ -28,6 +28,7 @@ export const WORKFLOWS = {
   payables: 'accounting-payables',
   'payer-mapping': 'accounting-payer-mapping',
   'debtor-mapping': 'accounting-debtor-mapping',
+  periods: 'accounting-periods',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;
