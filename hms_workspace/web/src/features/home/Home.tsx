@@ -40,6 +40,8 @@ export function Home() {
   const canBanding = usePermission(ACCOUNTING_PERMISSIONS.banding);
   const canAging = usePermission(ACCOUNTING_PERMISSIONS.aging);
   const canPembantu = usePermission(ACCOUNTING_PERMISSIONS.pembantu);
+  const canPiutang = usePermission(ACCOUNTING_PERMISSIONS.piutang);
+  const canHutang = usePermission(ACCOUNTING_PERMISSIONS.hutang);
 
   return (
     <div className="@container">
@@ -100,7 +102,20 @@ export function Home() {
           </ul>
         </section>
 
-        {(canReadTariffs || canAccounting || canChart || canBilling || canBanding) && (
+        {/*
+          Every card below must be named here. A card is rendered inside this section, so a permission that is
+          missing from this condition hides a screen the user is allowed to open — silently, with no error and
+          nothing to notice. Aging and Buku Pembantu were in that position until 30 December 2026.
+        */}
+        {(canReadTariffs ||
+          canAccounting ||
+          canChart ||
+          canBilling ||
+          canBanding ||
+          canAging ||
+          canPembantu ||
+          canPiutang ||
+          canHutang) && (
           <section aria-labelledby="home-finance">
             <h2 id="home-finance" className={overline}>
               {t('tariff.home.section')}
@@ -174,6 +189,26 @@ export function Home() {
                   description={t('pembantu.home.desc')}
                   verb={t('pembantu.home.open')}
                   onOpen={() => open('accounting-subsidiary')}
+                />
+              )}
+              {canPiutang && (
+                <ModuleCard
+                  icon={windowIcon('accounting-receivables')}
+                  layout="row"
+                  title={t('piutang.title')}
+                  description={t('piutang.home.desc')}
+                  verb={t('piutang.home.open')}
+                  onOpen={() => open('accounting-receivables')}
+                />
+              )}
+              {canHutang && (
+                <ModuleCard
+                  icon={windowIcon('accounting-payables')}
+                  layout="row"
+                  title={t('hutang.title')}
+                  description={t('hutang.home.desc')}
+                  verb={t('hutang.home.open')}
+                  onOpen={() => open('accounting-payables')}
                 />
               )}
             </div>

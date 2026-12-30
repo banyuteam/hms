@@ -8,6 +8,7 @@ import { TariffWindow } from '@/features/tariffs/TariffWindow';
 import { AccountingWindow } from '@/features/accounting/AccountingWindow';
 import { AgingWindow } from '@/features/accounting/AgingWindow';
 import { BandingBillingWindow } from '@/features/accounting/BandingBillingWindow';
+import { RegisterWindow } from '@/features/accounting/RegisterWindow';
 import { SubsidiaryWindow } from '@/features/accounting/SubsidiaryWindow';
 import { BillingWindow } from '@/features/accounting/BillingWindow';
 import { ChartOfAccountsWindow } from '@/features/accounting/ChartOfAccountsWindow';
@@ -59,5 +60,9 @@ function Content({ win }: { win: WindowState }) {
       return <AgingWindow key={win.id} />;
     case 'accounting-subsidiary':
       return <SubsidiaryWindow key={win.id} />;
+    case 'accounting-receivables':
+      return <RegisterWindow key={win.id} kind="receivable" />;
+    case 'accounting-payables':
+      return <RegisterWindow key={win.id} kind="payable" />;
   }
 }

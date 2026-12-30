@@ -18,6 +18,8 @@ export const ACCOUNTING_PERMISSIONS = {
   akun: 'accounting.akun.read',
   billing: 'accounting.billing.read',
   banding: 'accounting.banding_billing.read',
+  piutang: 'accounting.piutang.read',
+  hutang: 'accounting.hutang.read',
   aging: 'accounting.aging.read',
   pembantu: 'accounting.buku_pembantu.read',
 } as const;
@@ -595,6 +597,9 @@ const ageingPayableCoverage = z.object({
   periode: z.string(),
 });
 
+export type AgeingCoverage = z.infer<typeof ageingCoverage>;
+export type AgeingPayableCoverage = z.infer<typeof ageingPayableCoverage>;
+
 const ageingSchema = z.object({
   type: z.string(),
   rows: z.array(ageingRow),
@@ -681,4 +686,83 @@ export async function getSubsidiary(
 /** The accounts that have a subsidiary ledger. Not period-scoped: it is derived from what exists at all. */
 export async function getSubsidiaryAccounts(): Promise<SubsidiaryAccounts> {
   return parse(subsidiaryAccountsSchema, await liveGet('/accounting/buku-pembantu/pilihan'));
+}
+
+/* ------------------------------------------------------------------ registers: piutang and hutang ------- */
+
+/**
+ * One invoice. The same shape for receivables and payables, because the two tables are twins; payables send
+ * `penjamin` and `jenis` as null rather than omitting them, so nothing here needs a second branch.
+ *
+ * `tanggal_faktur` is null for the invoices the finance worksheet records without a usable date. Their age is
+ * not guessed (accounting decision D74), and this screen must not guess it either.
+ *
+ * The approval trail stops at `status_persetujuan`. Who approved or rejected something, and why, never leaves
+ * the accounting application — but the state does, because it decides what the row means: an approved row is
+ * already in the general ledger, a draft is not.
+ */
+const tagihanRow = z.object({
+  id: z.number(),
+  nomor_faktur: z.string(),
+  pihak: z.string(),
+  penjamin: z.string().nullable(),
+  jenis: z.string().nullable(),
+  akun: z.object({ id: z.number(), kode: z.string(), nama: z.string() }).nullable(),
+  tanggal_faktur: z.string().nullable(),
+  jatuh_tempo: z.string().nullable(),
+  tanggal_bayar: z.string().nullable(),
+  nilai: z.number(),
+  dibayar: z.number(),
+  sisa: z.number(),
+  status: z.string(),
+  status_persetujuan: z.string(),
+  catatan: z.string().nullable(),
+});
+export type TagihanRow = z.infer<typeof tagihanRow>;
+
+/** Totals for the WHOLE filtered set, not the page on screen. Arrears and overpayments stay apart (D78). */
+const tagihanTotals = {
+  jumlah: z.number(),
+  halaman: z.number(),
+  per_halaman: z.number(),
+  total_nilai: z.number(),
+  total_dibayar: z.number(),
+  total_sisa: z.number(),
+  total_kelebihan_bayar: z.number(),
+  baris: z.array(tagihanRow),
+};
+
+const receivablesSchema = z.object({ ...tagihanTotals, cakupan: ageingCoverage.nullable() });
+export type Receivables = z.infer<typeof receivablesSchema>;
+
+const payablesSchema = z.object({ ...tagihanTotals, cakupan: ageingPayableCoverage.nullable() });
+export type Payables = z.infer<typeof payablesSchema>;
+
+export type TagihanStatus = 'unpaid' | 'partial' | 'paid';
+
+export interface TagihanQuery {
+  halaman?: number;
+  per_halaman?: number;
+  status?: TagihanStatus | '';
+  account_id?: number;
+  q?: string;
+}
+
+/** Undefined params are dropped by liveGet, so an empty filter simply does not travel. */
+function tagihanParams(query: TagihanQuery): Record<string, string | number | undefined> {
+  return {
+    halaman: query.halaman,
+    per_halaman: query.per_halaman,
+    status: query.status === '' ? undefined : query.status,
+    account_id: query.account_id,
+    q: query.q === '' ? undefined : query.q,
+  };
+}
+
+export async function getReceivables(query: TagihanQuery = {}): Promise<Receivables> {
+  return parse(receivablesSchema, await liveGet('/accounting/piutang', tagihanParams(query)));
+}
+
+export async function getPayables(query: TagihanQuery = {}): Promise<Payables> {
+  return parse(payablesSchema, await liveGet('/accounting/hutang', tagihanParams(query)));
 }

@@ -9,13 +9,18 @@ import { demoUser, type AuthState, type Role } from '@/state/auth';
 export interface RenderAppOptions {
   /** Signed-in role; omit for a signed-out session. */
   role?: Role;
+  /** Overrides the role's own permission list, for screens gated on one permission at a time. */
+  permissions?: string[];
   locale?: Locale;
 }
 
 /** Renders the whole app (providers + routes) at `route`. Tests default to English, like the old suite. */
-export function renderApp(route = '/login', { role, locale = 'en' }: RenderAppOptions = {}) {
+export function renderApp(
+  route = '/login',
+  { role, permissions, locale = 'en' }: RenderAppOptions = {},
+) {
   const initialAuth: AuthState | undefined = role
-    ? { user: demoUser(role), notice: null }
+    ? { user: { ...demoUser(role), ...(permissions ? { permissions } : {}) }, notice: null }
     : undefined;
   return render(
     <AppProviders initialLocale={locale} initialAuth={initialAuth}>

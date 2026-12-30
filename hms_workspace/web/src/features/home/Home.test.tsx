@@ -23,6 +23,19 @@ describe('Home', () => {
     expect(screen.getAllByText('Employee · view only')).toHaveLength(2);
   });
 
+  it.each([
+    ['accounting.aging.read', 'Receivable & Payable Ageing'],
+    ['accounting.buku_pembantu.read', 'Subsidiary Ledger'],
+    ['accounting.piutang.read', 'Receivables'],
+    ['accounting.hutang.read', 'Payables'],
+  ])('shows the card for %s on its own', async (permission, title) => {
+    // Each card lives inside a section whose own condition lists the permissions that may open it. A
+    // permission missing from that condition hides a screen the user is allowed to open — silently, with no
+    // error and nothing to notice. Aging and Subsidiary Ledger were in that position until 30 December 2026.
+    renderApp('/', { role: 'employee', permissions: [permission] });
+    expect(await screen.findByRole('button', { name: new RegExp(title) })).toBeInTheDocument();
+  });
+
   it('opens the docked assistant from the assistant card', async () => {
     renderApp('/', { role: 'doctor' });
     const start = (await screen.findByRole('heading', { name: 'Start' })).parentElement!;

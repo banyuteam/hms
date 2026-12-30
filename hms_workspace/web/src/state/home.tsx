@@ -40,7 +40,9 @@ export type WindowKind =
   | 'accounting-billing'
   | 'accounting-banding'
   | 'accounting-aging'
-  | 'accounting-subsidiary';
+  | 'accounting-subsidiary'
+  | 'accounting-receivables'
+  | 'accounting-payables';
 export type WindowMode = 'floating' | 'tiled' | 'maximized' | 'minimized';
 export type RestoreMode = 'floating' | 'tiled';
 
@@ -118,6 +120,8 @@ const DEFAULT_SIZE: Partial<Record<WindowKind, { w: number; h: number }>> = {
   'accounting-banding': { w: 1280, h: 800 },
   'accounting-aging': { w: 1360, h: 800 },
   'accounting-subsidiary': { w: 1100, h: 760 },
+  'accounting-receivables': { w: 1400, h: 820 },
+  'accounting-payables': { w: 1200, h: 780 },
 };
 
 export const initialHomeState: HomeState = {
