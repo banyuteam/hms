@@ -27,19 +27,21 @@ import (
 // second vocabulary (ADR-SVC-014 Decision 4). Aging is the reason this matters most: it carries counterparty names
 // and amounts owed per person, the most sensitive of the seven.
 const (
-	PermNeracaRead       = "accounting.neraca.read"
-	PermLabaRugiRead     = "accounting.laba_rugi.read"
-	PermNeracaSaldoRead  = "accounting.neraca_saldo.read"
-	PermNeracaLajurRead  = "accounting.neraca_lajur.read"
-	PermCashFlowRead     = "accounting.cash_flow.read"
-	PermBukuBesarRead    = "accounting.buku_besar.read"
-	PermBukuPembantuRead = "accounting.buku_pembantu.read"
-	PermPiutangRead      = "accounting.piutang.read"
-	PermHutangRead       = "accounting.hutang.read"
-	PermAgingRead        = "accounting.aging.read"
-	PermAkunRead         = "accounting.akun.read"
-	PermBillingRead      = "accounting.billing.read"
-	PermBandingRead      = "accounting.banding_billing.read"
+	PermNeracaRead           = "accounting.neraca.read"
+	PermLabaRugiRead         = "accounting.laba_rugi.read"
+	PermNeracaSaldoRead      = "accounting.neraca_saldo.read"
+	PermNeracaLajurRead      = "accounting.neraca_lajur.read"
+	PermCashFlowRead         = "accounting.cash_flow.read"
+	PermBukuBesarRead        = "accounting.buku_besar.read"
+	PermBukuPembantuRead     = "accounting.buku_pembantu.read"
+	PermPiutangRead          = "accounting.piutang.read"
+	PermHutangRead           = "accounting.hutang.read"
+	PermPemetaanPenjaminRead = "accounting.pemetaan_penjamin.read"
+	PermPemetaanDebiturRead  = "accounting.pemetaan_debitur.read"
+	PermAgingRead            = "accounting.aging.read"
+	PermAkunRead             = "accounting.akun.read"
+	PermBillingRead          = "accounting.billing.read"
+	PermBandingRead          = "accounting.banding_billing.read"
 )
 
 var Permissions = []iam.PermissionDef{
@@ -52,6 +54,8 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermBukuPembantuRead, Description: "View the subsidiary ledger (Buku Pembantu), including counterparty names"},
 	{Code: PermPiutangRead, Description: "View the receivables register, one row per invoice, naming debtors"},
 	{Code: PermHutangRead, Description: "View the payables register, one row per invoice, naming creditors"},
+	{Code: PermPemetaanPenjaminRead, Description: "View which payer (penjamin) maps to which receivable account"},
+	{Code: PermPemetaanDebiturRead, Description: "View which debtor maps to which receivable account, naming debtors"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
@@ -95,6 +99,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/buku-pembantu/pilihan", PermBukuPembantuRead, h.bukuPembantuPilihan)
 	route("GET /api/v1/accounting/piutang", PermPiutangRead, h.piutang)
 	route("GET /api/v1/accounting/hutang", PermHutangRead, h.hutang)
+	route("GET /api/v1/accounting/pemetaan/penjamin", PermPemetaanPenjaminRead, h.pemetaanPenjamin)
+	route("GET /api/v1/accounting/pemetaan/debitur", PermPemetaanDebiturRead, h.pemetaanDebitur)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
@@ -814,6 +820,113 @@ func (h *Handler) hutang(w http.ResponseWriter, r *http.Request) {
 
 	if h.record(w, r, PermHutangRead, "hutang",
 		tagihanDetail("hutang", q, up, len(out.Rows), out.Count)) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// PayerMapping is one payer (penjamin) and the receivable accounts its invoices are posted to. Inpatient
+// and outpatient are mapped apart because the hospital bills them apart.
+//
+// A null account is not a blank to be filled in silently: it means nobody has decided yet, and DecidedAt says
+// whether anyone ever looked. Those two are different states and the screen must not merge them.
+type PayerMapping struct {
+	Code       string          `json:"kd_pj"`
+	Name       string          `json:"nama"`
+	Inpatient  *TagihanAccount `json:"akun_ranap"`
+	Outpatient *TagihanAccount `json:"akun_ralan"`
+	Decided    bool            `json:"sudah_diputuskan"`
+	DecidedAt  *string         `json:"diputuskan_pada"`
+	Note       *string         `json:"catatan"`
+}
+
+// PayerMappings is GET /api/v1/pemetaan/penjamin. Undecided is the figure worth reading: until 24 December
+// 2026 nobody but super_admin could open this screen in the accounting application, so the mapping decisions
+// recorded for months as "waiting for Keuangan" were in fact waiting for a permission that did not exist.
+type PayerMappings struct {
+	Count     int            `json:"jumlah"`
+	Undecided int            `json:"belum_diputuskan"`
+	Rows      []PayerMapping `json:"baris"`
+}
+
+// DebtorMapping is one debtor name and the account its receivables are posted to.
+//
+// Names are kept verbatim and never merged (accounting decision D71): two spellings are two debtors until
+// Keuangan says otherwise. Outstanding is zero for a name whose invoices are all settled — that is not the
+// same as never having had any, and the mapping still has to be decided for the next invoice.
+type DebtorMapping struct {
+	Name        string          `json:"nama"`
+	Account     *TagihanAccount `json:"akun"`
+	Decided     bool            `json:"sudah_diputuskan"`
+	DecidedAt   *string         `json:"diputuskan_pada"`
+	Note        *string         `json:"catatan"`
+	Outstanding json.Number     `json:"sisa_piutang"`
+}
+
+// DebtorMappings is GET /api/v1/pemetaan/debitur, paginated. Count follows the filter, not the whole table.
+type DebtorMappings struct {
+	Count   int             `json:"jumlah"`
+	Page    int             `json:"halaman"`
+	PerPage int             `json:"per_halaman"`
+	Rows    []DebtorMapping `json:"baris"`
+}
+
+func (h *Handler) pemetaanPenjamin(w http.ResponseWriter, r *http.Request) {
+	var out PayerMappings
+	if err := h.reader.Get(r.Context(), "/api/v1/pemetaan/penjamin", nil, &out); err != nil {
+		h.failed(w, "pemetaan_penjamin", err)
+		return
+	}
+
+	// Payers are organizations, not people, so their count is safe to record. What is NOT recorded is which
+	// ones: a trail that lists payers with no account decided is a working list, and this is not the place.
+	detail := map[string]string{
+		"report":    "pemetaan_penjamin",
+		"rows":      strconv.Itoa(len(out.Rows)),
+		"undecided": strconv.Itoa(out.Undecided),
+	}
+	if h.record(w, r, PermPemetaanPenjaminRead, "pemetaan:penjamin", detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+func (h *Handler) pemetaanDebitur(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	page, okPage := intParam(q.Get("halaman"), 1, 1, 1_000_000)
+	perPage, okPer := intParam(q.Get("per_halaman"), 25, 1, 100)
+	undecided := q.Get("belum_diputuskan")
+	// A flag with a value this endpoint does not understand is refused rather than read as false: "belum=0"
+	// meant as "only the undecided ones" would quietly answer with the whole table instead.
+	okFlag := undecided == "" || undecided == "1" || undecided == "true"
+	if !okPage || !okPer || !okFlag {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"halaman must be 1 or more, per_halaman between 1 and 100, belum_diputuskan 1 or true.")
+		return
+	}
+
+	up := url.Values{"halaman": {strconv.Itoa(page)}, "per_halaman": {strconv.Itoa(perPage)}}
+	if undecided != "" {
+		up.Set("belum_diputuskan", "1")
+	}
+
+	var out DebtorMappings
+	if err := h.reader.Get(r.Context(), "/api/v1/pemetaan/debitur", up, &out); err != nil {
+		h.failed(w, "pemetaan_debitur", err)
+		return
+	}
+
+	// Every row is a debtor's name and what they still owe. The trail keeps the shape of the request and none
+	// of its answer.
+	detail := map[string]string{
+		"report":  "pemetaan_debitur",
+		"page":    strconv.Itoa(page),
+		"rows":    strconv.Itoa(len(out.Rows)),
+		"matched": strconv.Itoa(out.Count),
+	}
+	if undecided != "" {
+		detail["undecided_only"] = "true"
+	}
+	if h.record(w, r, PermPemetaanDebiturRead, "pemetaan:debitur", detail) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
 }

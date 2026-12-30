@@ -485,6 +485,112 @@ func TestTagihanAuditKeepsNoCounterpartyNameAndNoSearchText(t *testing.T) {
 	}
 }
 
+// penjaminBody and debiturBody are what ReferensiApiController sends. Two payers, one decided and one not;
+// two debtors, one of them settled.
+const penjaminBody = `{
+  "jumlah": 2, "belum_diputuskan": 1,
+  "baris": [
+    {"kd_pj":"BPJ","nama":"BPJS KESEHATAN",
+     "akun_ranap":{"id":12,"kode":"1.142","nama":"Piutang Pasien Bpjs"},
+     "akun_ralan":{"id":12,"kode":"1.142","nama":"Piutang Pasien Bpjs"},
+     "sudah_diputuskan":true,"diputuskan_pada":"2026-12-24T10:00:00+07:00","catatan":null},
+    {"kd_pj":"UMU","nama":"UMUM","akun_ranap":null,"akun_ralan":null,
+     "sudah_diputuskan":false,"diputuskan_pada":null,"catatan":null}]
+}`
+
+const debiturBody = `{
+  "jumlah": 2, "halaman": 1, "per_halaman": 25,
+  "baris": [
+    {"nama":"ASURANSI BRI LIFE RJ",
+     "akun":{"id":14,"kode":"1.144","nama":"Piutang Pasien Asuransi"},
+     "sudah_diputuskan":true,"diputuskan_pada":"2026-12-24T10:00:00+07:00",
+     "catatan":null,"sisa_piutang":10000},
+    {"nama":"ASURANSI BRI LIFE RJ ","akun":null,
+     "sudah_diputuskan":false,"diputuskan_pada":null,
+     "catatan":null,"sisa_piutang":0}]
+}`
+
+func TestMappingContractsReadTheWholePayload(t *testing.T) {
+	var payers PayerMappings
+	dec := json.NewDecoder(strings.NewReader(penjaminBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&payers); err != nil {
+		t.Fatalf("payer mapping payload no longer fits this package's contract: %v", err)
+	}
+
+	var debtors DebtorMappings
+	dec = json.NewDecoder(strings.NewReader(debiturBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&debtors); err != nil {
+		t.Fatalf("debtor mapping payload no longer fits this package's contract: %v", err)
+	}
+
+	// Undecided is the figure the screen exists to show, and it is sent, not counted here.
+	if payers.Undecided != 1 {
+		t.Errorf("undecided payers %d, want 1", payers.Undecided)
+	}
+	// "No account decided" and "decided to be nothing" must stay distinguishable.
+	if payers.Rows[1].Inpatient != nil || payers.Rows[1].Decided || payers.Rows[1].DecidedAt != nil {
+		t.Errorf("an undecided payer should carry no account and no date: %+v", payers.Rows[1])
+	}
+	// D71: two spellings are two debtors. The trailing space is the whole of the difference, and dropping it
+	// here would merge a decision that Keuangan has not made.
+	if debtors.Rows[0].Name == debtors.Rows[1].Name {
+		t.Errorf("debtor names must survive verbatim, got %q twice", debtors.Rows[0].Name)
+	}
+	// A settled debtor still needs a mapping for the next invoice, so zero is a figure, not an absence.
+	if debtors.Rows[1].Outstanding.String() != "0" {
+		t.Errorf("settled debtor outstanding %q, want 0", debtors.Rows[1].Outstanding)
+	}
+}
+
+func TestDebtorMappingRefusesAFlagItCannotRead(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = debiturBody
+
+	// "belum_diputuskan=0" meant as "only the undecided ones" would otherwise answer with the whole table.
+	for _, query := range []string{"?belum_diputuskan=0", "?belum_diputuskan=no", "?per_halaman=5000"} {
+		w := call(h.pemetaanDebitur, "/api/v1/accounting/pemetaan/debitur"+query)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", query, w.Code)
+		}
+	}
+	if rd.gotPth != "" {
+		t.Errorf("none of those should have reached upstream, but %q did", rd.gotPth)
+	}
+}
+
+func TestMappingAuditNamesNoDebtorAndNoPayer(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = debiturBody
+	if w := call(h.pemetaanDebitur, "/api/v1/accounting/pemetaan/debitur?belum_diputuskan=1"); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	rd.body = penjaminBody
+	if w := call(h.pemetaanPenjamin, "/api/v1/accounting/pemetaan/penjamin"); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+
+	if len(au.events) != 2 {
+		t.Fatalf("audit %+v", au.events)
+	}
+	for _, ev := range au.events {
+		for k, v := range ev.Detail {
+			// A trail that lists who has no account decided yet is a working list, and this is not the place.
+			if strings.Contains(v, "ASURANSI") || strings.Contains(v, "BPJS") || strings.Contains(v, "UMUM") {
+				t.Errorf("%s detail %s names a counterparty: %q", ev.Detail["report"], k, v)
+			}
+		}
+	}
+	if au.events[0].Detail["undecided_only"] != "true" {
+		t.Errorf("that the request asked only for the undecided is worth recording: %+v", au.events[0].Detail)
+	}
+	if au.events[1].Detail["undecided"] != "1" {
+		t.Errorf("the count is the point of the payer screen: %+v", au.events[1].Detail)
+	}
+}
+
 // agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
 // the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
 // no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends
@@ -602,6 +708,8 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/aging":                 h.aging,
 			"/api/v1/accounting/piutang":               h.piutang,
 			"/api/v1/accounting/hutang":                h.hutang,
+			"/api/v1/accounting/pemetaan/penjamin":     h.pemetaanPenjamin,
+			"/api/v1/accounting/pemetaan/debitur":      h.pemetaanDebitur,
 			"/api/v1/accounting/buku-pembantu":         h.bukuPembantu,
 			"/api/v1/accounting/buku-pembantu/pilihan": h.bukuPembantuPilihan,
 			"/api/v1/accounting/akun":                  h.akun,
