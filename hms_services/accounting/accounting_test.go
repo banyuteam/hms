@@ -363,6 +363,128 @@ func TestSubsidiaryAuditNamesTheAccountAndNotItsCounterparties(t *testing.T) {
 	}
 }
 
+// piutangBody is what HutangPiutangApiController::piutang() sends, with synthetic figures: one ordinary
+// arrears row, one overpaid row, one with no usable invoice date, and the shared coverage block.
+const piutangBody = `{
+  "jumlah": 3, "halaman": 1, "per_halaman": 25,
+  "total_nilai": 1150, "total_dibayar": 350,
+  "total_sisa": 800, "total_kelebihan_bayar": -50,
+  "cakupan": {
+    "rincian":[{"code":"1.141","name":"Piutang Pasien Umum","saldo":209,"tercatat":0,"tercatat_baris":0}],
+    "tercatat_luar":2949,"tercatat_luar_baris":1198,
+    "buku_besar":8705,"bpjs":6910,"buku_tanpa_bpjs":1795,
+    "daftar":2949,"selisih":5756,"sisa_selisih":-1154,"periode":"2026-11"},
+  "baris": [
+    {"id":1,"nomor_faktur":"INV-A","pihak":"PT MENUNGGAK","penjamin":"-","jenis":"RJ",
+     "akun":{"id":9,"kode":"1.150","nama":"Piutang Lain-Lain"},
+     "tanggal_faktur":"2026-01-31","jatuh_tempo":"2026-02-28","tanggal_bayar":null,
+     "nilai":1000,"dibayar":200,"sisa":800,"status":"partial",
+     "status_persetujuan":"draft","catatan":"baris 41 LAP KEU 10 2026"},
+    {"id":2,"nomor_faktur":"INV-B","pihak":"PT KELEBIHAN","penjamin":null,"jenis":"RI",
+     "akun":{"id":9,"kode":"1.150","nama":"Piutang Lain-Lain"},
+     "tanggal_faktur":"2026-02-01","jatuh_tempo":null,"tanggal_bayar":null,
+     "nilai":100,"dibayar":150,"sisa":-50,"status":"paid",
+     "status_persetujuan":"draft","catatan":null},
+    {"id":3,"nomor_faktur":"INV-C","pihak":"PT TANPA TANGGAL","penjamin":null,"jenis":null,
+     "akun":null,"tanggal_faktur":null,"jatuh_tempo":null,"tanggal_bayar":null,
+     "nilai":50,"dibayar":0,"sisa":50,"status":"unpaid",
+     "status_persetujuan":"draft","catatan":"6 ,13,19 febuari 2024"}]
+}`
+
+// hutangBody differs in exactly one way that matters: its coverage answers a different question, so it has a
+// different shape. Everything else is the same twin row.
+const hutangBody = `{
+  "jumlah": 1, "halaman": 1, "per_halaman": 25,
+  "total_nilai": 500, "total_dibayar": 0,
+  "total_sisa": 500, "total_kelebihan_bayar": 0,
+  "cakupan": {
+    "rincian":[{"code":"2.110","name":"Hutang Usaha","saldo":4836}],
+    "buku_besar":4836,"tercatat":500,"jumlah_baris":1,
+    "kode_awal":"2.110","kode_akhir":"2.130","periode":"2026-11"},
+  "baris": [
+    {"id":7,"nomor_faktur":"INV-H","pihak":"PT PEMASOK","penjamin":null,"jenis":null,
+     "akun":{"id":20,"kode":"2.110","nama":"Hutang Usaha"},
+     "tanggal_faktur":"2026-11-02","jatuh_tempo":null,"tanggal_bayar":null,
+     "nilai":500,"dibayar":0,"sisa":500,"status":"unpaid",
+     "status_persetujuan":"draft","catatan":null}]
+}`
+
+// The same guard the ageing and subsidiary contracts have, for the same reason.
+func TestTagihanContractsReadTheWholePayload(t *testing.T) {
+	var piutang Receivables
+	dec := json.NewDecoder(strings.NewReader(piutangBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&piutang); err != nil {
+		t.Fatalf("receivables payload no longer fits this package's contract: %v", err)
+	}
+
+	var hutang Payables
+	dec = json.NewDecoder(strings.NewReader(hutangBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&hutang); err != nil {
+		t.Fatalf("payables payload no longer fits this package's contract: %v", err)
+	}
+
+	// D78: apart, never netted. Netting these two gives 750 and loses the fact that Rp 50 belongs to someone
+	// else and is being held.
+	if piutang.Outstanding.String() != "800" || piutang.Overpaid.String() != "-50" {
+		t.Errorf("outstanding %q, overpaid %q", piutang.Outstanding, piutang.Overpaid)
+	}
+	// An invoice the worksheet records without a usable date keeps a null, not a guess (D74).
+	if piutang.Rows[2].InvoiceDate != nil {
+		t.Errorf("undated invoice should stay undated, got %q", *piutang.Rows[2].InvoiceDate)
+	}
+	// The coverage is what makes this register honest about standing 3,4x its parent account.
+	if piutang.Coverage == nil || piutang.Coverage.RemainingDifference.String() != "-1154" {
+		t.Errorf("receivable coverage: %+v", piutang.Coverage)
+	}
+	if hutang.Coverage == nil || hutang.Coverage.CodeFrom != "2.110" {
+		t.Errorf("payable coverage: %+v", hutang.Coverage)
+	}
+}
+
+func TestTagihanRefusesPagingItCannotServe(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = piutangBody
+
+	for _, query := range []string{"?per_halaman=5000", "?halaman=0", "?status=lunas"} {
+		w := call(h.piutang, "/api/v1/accounting/piutang"+query)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", query, w.Code)
+		}
+	}
+	if rd.gotPth != "" {
+		t.Errorf("none of those should have reached upstream, but %q did", rd.gotPth)
+	}
+}
+
+func TestTagihanAuditKeepsNoCounterpartyNameAndNoSearchText(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = piutangBody
+
+	if w := call(h.piutang, "/api/v1/accounting/piutang?q=MENUNGGAK&status=partial"); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if len(au.events) != 1 {
+		t.Fatalf("audit %+v", au.events)
+	}
+	ev := au.events[0]
+
+	// Every row names a counterparty, and the search text is free input. The trail records that someone read
+	// the register and under which filter — not whom they were looking for.
+	for k, v := range ev.Detail {
+		if strings.Contains(v, "MENUNGGAK") || strings.Contains(v, "PEMASOK") {
+			t.Errorf("detail %s carries a name or the search text: %q", k, v)
+		}
+	}
+	if ev.Detail["searched"] != "true" {
+		t.Errorf("that a search happened is worth recording: %+v", ev.Detail)
+	}
+	if ev.Detail["status"] != "partial" || ev.Detail["matched"] != "3" {
+		t.Errorf("detail %+v", ev.Detail)
+	}
+}
+
 // agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
 // the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
 // no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends
@@ -478,6 +600,8 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/buku-besar":            h.bukuBesar,
 			"/api/v1/accounting/buku-besar/akun":       h.bukuBesarAkun,
 			"/api/v1/accounting/aging":                 h.aging,
+			"/api/v1/accounting/piutang":               h.piutang,
+			"/api/v1/accounting/hutang":                h.hutang,
 			"/api/v1/accounting/buku-pembantu":         h.bukuPembantu,
 			"/api/v1/accounting/buku-pembantu/pilihan": h.bukuPembantuPilihan,
 			"/api/v1/accounting/akun":                  h.akun,

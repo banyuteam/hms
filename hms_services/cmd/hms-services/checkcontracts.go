@@ -87,6 +87,12 @@ func checkAccountingContracts(ctx context.Context, lookup config.Lookup, args []
 			"lolos": {"lolos"}, "halaman": {"1"}, "per_halaman": {"25"},
 		}, func() any { return new(accounting.BillingList) }},
 		{"billing/pilihan", "/api/v1/billing/pilihan", nil, func() any { return new(accounting.BillingFilters) }},
+		{"piutang", "/api/v1/piutang", url.Values{
+			"halaman": {"1"}, "per_halaman": {"25"},
+		}, func() any { return new(accounting.Receivables) }},
+		{"hutang", "/api/v1/hutang", url.Values{
+			"halaman": {"1"}, "per_halaman": {"25"},
+		}, func() any { return new(accounting.Payables) }},
 		{"banding-billing", "/api/v1/laporan/banding-billing",
 			url.Values{"year": {strconv.Itoa(*year)}}, func() any { return new(accounting.BandingBilling) }},
 		{"aging/piutang", "/api/v1/laporan/aging",

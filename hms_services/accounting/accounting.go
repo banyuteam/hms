@@ -34,6 +34,8 @@ const (
 	PermCashFlowRead     = "accounting.cash_flow.read"
 	PermBukuBesarRead    = "accounting.buku_besar.read"
 	PermBukuPembantuRead = "accounting.buku_pembantu.read"
+	PermPiutangRead      = "accounting.piutang.read"
+	PermHutangRead       = "accounting.hutang.read"
 	PermAgingRead        = "accounting.aging.read"
 	PermAkunRead         = "accounting.akun.read"
 	PermBillingRead      = "accounting.billing.read"
@@ -48,6 +50,8 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermCashFlowRead, Description: "View the cash flow statement (Arus Kas)"},
 	{Code: PermBukuBesarRead, Description: "View the general ledger (Buku Besar), one account at a time"},
 	{Code: PermBukuPembantuRead, Description: "View the subsidiary ledger (Buku Pembantu), including counterparty names"},
+	{Code: PermPiutangRead, Description: "View the receivables register, one row per invoice, naming debtors"},
+	{Code: PermHutangRead, Description: "View the payables register, one row per invoice, naming creditors"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
@@ -89,6 +93,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/buku-besar/akun", PermBukuBesarRead, h.bukuBesarAkun)
 	route("GET /api/v1/accounting/buku-pembantu", PermBukuPembantuRead, h.bukuPembantu)
 	route("GET /api/v1/accounting/buku-pembantu/pilihan", PermBukuPembantuRead, h.bukuPembantuPilihan)
+	route("GET /api/v1/accounting/piutang", PermPiutangRead, h.piutang)
+	route("GET /api/v1/accounting/hutang", PermHutangRead, h.hutang)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
@@ -639,6 +645,175 @@ func (h *Handler) bukuPembantuPilihan(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.record(w, r, PermBukuPembantuRead, "buku-pembantu:pilihan",
 		map[string]string{"report": "buku-pembantu-pilihan"}) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// TagihanAccount is the account an invoice is posted against.
+type TagihanAccount struct {
+	ID   int    `json:"id"`
+	Code string `json:"kode"`
+	Name string `json:"nama"`
+}
+
+// TagihanRow is one invoice, receivable or payable. One shape for both, because the two tables are twins:
+// the same columns but for the counterparty's name and `penjamin`, which only receivables carry. Payables
+// send those as null rather than omitting them, so a reader needs no second branch.
+//
+// ApprovalStatus is the ONLY part of the approval trail that crosses this boundary. Who approved, who
+// submitted, why something was rejected — none of that leaves the accounting application. The state does,
+// because it decides what the row means: an approved row already sits in the general ledger, a draft does not.
+//
+// InvoiceDate is null for invoices the finance worksheet records without a usable date — 133 of them, and
+// their age is not guessed (accounting decision D74). PaidDate is null for almost every settlement since
+// early 2026, because that column stopped being filled with dates and holds sentences instead.
+type TagihanRow struct {
+	ID             int             `json:"id"`
+	InvoiceNo      string          `json:"nomor_faktur"`
+	Party          string          `json:"pihak"`
+	Payer          *string         `json:"penjamin"`
+	Kind           *string         `json:"jenis"`
+	Account        *TagihanAccount `json:"akun"`
+	InvoiceDate    *string         `json:"tanggal_faktur"`
+	DueDate        *string         `json:"jatuh_tempo"`
+	PaidDate       *string         `json:"tanggal_bayar"`
+	Amount         json.Number     `json:"nilai"`
+	Paid           json.Number     `json:"dibayar"`
+	Outstanding    json.Number     `json:"sisa"`
+	Status         string          `json:"status"`
+	ApprovalStatus string          `json:"status_persetujuan"`
+	Note           *string         `json:"catatan"`
+}
+
+// TagihanTotals covers the WHOLE filtered set, not the page on screen.
+//
+// Outstanding and Overpaid are apart, never netted. One party overpaying does not reduce another party's
+// arrears (accounting decision D78), and the net alone hides that money belonging to someone else is being
+// held — Rp 53 juta in the July 2026 worksheet. Overpaid is negative, as it comes.
+type TagihanTotals struct {
+	Count       int         `json:"jumlah"`
+	Page        int         `json:"halaman"`
+	PerPage     int         `json:"per_halaman"`
+	TotalAmount json.Number `json:"total_nilai"`
+	TotalPaid   json.Number `json:"total_dibayar"`
+	Outstanding json.Number `json:"total_sisa"`
+	Overpaid    json.Number `json:"total_kelebihan_bayar"`
+}
+
+// Receivables is GET /api/v1/piutang: one page of the receivables register.
+//
+// Coverage is the SAME block the ageing report carries, not a second one, and it is not decoration. Every one
+// of the 1.198 invoices points at 1.150 Piutang Lain-Lain while the real patient receivables stand in
+// 1.141-1.144, so the detail comes to 3,4x its parent account — Rp 2.949.113.215 against Rp 877.498.091
+// (finding of 17 December 2026). Without the comparison beside it, this register tells a reader that the
+// hospital's entire receivables are "other receivables" worth Rp 2,9 miliar. Both halves of that are wrong
+// and both look like facts.
+//
+// It travels every time, including once the two agree, so that "agrees" can be told apart from "not checked".
+// Null when the accounts are missing or their normal sides are mixed: no figure is better than an unlawful sum.
+type Receivables struct {
+	TagihanTotals
+	Coverage *AgeingCoverage `json:"cakupan"`
+	Rows     []TagihanRow    `json:"baris"`
+}
+
+// Payables is GET /api/v1/hutang. Its coverage answers a different question from the receivable one — not why
+// two figures differ but what the payable accounts hold at all — which is why the shape differs too.
+type Payables struct {
+	TagihanTotals
+	Coverage *AgeingPayableCoverage `json:"cakupan"`
+	Rows     []TagihanRow           `json:"baris"`
+}
+
+// tagihanQuery validates the paging and filters both registers share, and returns what to send upstream.
+func tagihanQuery(q url.Values) (url.Values, bool) {
+	if s := q.Get("status"); s != "" && s != "unpaid" && s != "partial" && s != "paid" {
+		return nil, false
+	}
+
+	// Refused rather than clamped, as everywhere else here: a request for 5.000 rows that quietly returns 100
+	// has answered a question nobody asked.
+	page, okPage := intParam(q.Get("halaman"), 1, 1, 1_000_000)
+	perPage, okPer := intParam(q.Get("per_halaman"), 25, 1, 100)
+	if !okPage || !okPer {
+		return nil, false
+	}
+
+	up := url.Values{
+		"halaman":     {strconv.Itoa(page)},
+		"per_halaman": {strconv.Itoa(perPage)},
+	}
+	for _, key := range []string{"status", "account_id", "q"} {
+		if v := q.Get(key); v != "" {
+			up.Set(key, v)
+		}
+	}
+
+	return up, true
+}
+
+// tagihanDetail records what was read and under which filter, never WHICH invoices: no counterparty names,
+// and no q — the search text is free input and the trail is not the place to keep a copy of it.
+func tagihanDetail(report string, q, up url.Values, rows, matched int) map[string]string {
+	detail := map[string]string{
+		"report":  report,
+		"page":    up.Get("halaman"),
+		"rows":    strconv.Itoa(rows),
+		"matched": strconv.Itoa(matched),
+	}
+	if v := q.Get("status"); v != "" {
+		detail["status"] = v
+	}
+	if v := q.Get("account_id"); v != "" {
+		detail["account_id"] = v
+	}
+	if q.Get("q") != "" {
+		detail["searched"] = "true"
+	}
+
+	return detail
+}
+
+func (h *Handler) piutang(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	up, ok := tagihanQuery(q)
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"status must be unpaid, partial or paid; halaman 1 or more; per_halaman between 1 and 100.")
+		return
+	}
+
+	var out Receivables
+	if err := h.reader.Get(r.Context(), "/api/v1/piutang", up, &out); err != nil {
+		h.failed(w, "piutang", err)
+		return
+	}
+
+	if h.record(w, r, PermPiutangRead, "piutang",
+		tagihanDetail("piutang", q, up, len(out.Rows), out.Count)) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+func (h *Handler) hutang(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	up, ok := tagihanQuery(q)
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"status must be unpaid, partial or paid; halaman 1 or more; per_halaman between 1 and 100.")
+		return
+	}
+
+	var out Payables
+	if err := h.reader.Get(r.Context(), "/api/v1/hutang", up, &out); err != nil {
+		h.failed(w, "hutang", err)
+		return
+	}
+
+	if h.record(w, r, PermHutangRead, "hutang",
+		tagihanDetail("hutang", q, up, len(out.Rows), out.Count)) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
 }
