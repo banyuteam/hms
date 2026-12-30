@@ -98,7 +98,7 @@ func checkAccountingContracts(ctx context.Context, lookup config.Lookup, args []
 		{"pemetaan/debitur", "/api/v1/pemetaan/debitur", url.Values{
 			"halaman": {"1"}, "per_halaman": {"25"},
 		}, func() any { return new(accounting.DebtorMappings) }},
-		{"periode", "/api/v1/periode", nil, func() any { return new(accounting.Periods) }},
+		{"periode", "/api/v1/periode", nil, func() any { return new(accounting.PeriodStates) }},
 		{"banding-billing", "/api/v1/laporan/banding-billing",
 			url.Values{"year": {strconv.Itoa(*year)}}, func() any { return new(accounting.BandingBilling) }},
 		{"aging/piutang", "/api/v1/laporan/aging",

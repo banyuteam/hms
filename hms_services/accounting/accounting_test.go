@@ -610,7 +610,7 @@ const periodeBody = `{
 }`
 
 func TestPeriodeContractReadsTheWholePayload(t *testing.T) {
-	var out Periods
+	var out PeriodStates
 	dec := json.NewDecoder(strings.NewReader(periodeBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {

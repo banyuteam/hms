@@ -952,14 +952,18 @@ func (h *Handler) pemetaanDebitur(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Period is one accounting month and whether anything may still be posted into it.
+// PeriodState is one accounting month and whether anything may still be posted into it.
+//
+// Not Period, which this package already uses for the month a report covers. The two are a year and a month
+// either way, but one says "this report is about March" and the other "March is shut"; naming them alike
+// would make the wrong one compile.
 //
 // Dates, never names. Who locked a period and who rejected a closing stay in the accounting application, and
 // so does the rejection text: it is a free sentence one colleague writes for another, not a field.
 //
 // ClosingRejected is a flag rather than a reason for the same cause. It says a closing was sent back; what
 // was wrong with it is read in the application that holds it.
-type Period struct {
+type PeriodState struct {
 	Year               int     `json:"tahun"`
 	Month              int     `json:"bulan"`
 	Period             string  `json:"periode"`
@@ -969,15 +973,15 @@ type Period struct {
 	ClosingRejected    bool    `json:"closing_ditolak"`
 }
 
-// Periods is GET /api/v1/accounting/periode.
+// PeriodStates is GET /api/v1/accounting/periode.
 //
 // A month with no row is NOT an open month. Periods are born when the first journal arrives (accounting
 // decision D52), so a gap means no journal was ever posted into that month — which is a different fact from
 // "posting is still allowed", and the more alarming of the two for a month that has already passed. Nothing
 // here fills the gaps; whoever renders this has to say what a gap means rather than leave it blank.
-type Periods struct {
-	Count int      `json:"jumlah"`
-	Rows  []Period `json:"baris"`
+type PeriodStates struct {
+	Count int           `json:"jumlah"`
+	Rows  []PeriodState `json:"baris"`
 }
 
 func (h *Handler) periode(w http.ResponseWriter, r *http.Request) {
@@ -999,7 +1003,7 @@ func (h *Handler) periode(w http.ResponseWriter, r *http.Request) {
 		detail["year"] = strconv.Itoa(year)
 	}
 
-	var out Periods
+	var out PeriodStates
 	if err := h.reader.Get(r.Context(), "/api/v1/periode", up, &out); err != nil {
 		h.failed(w, "periode", err)
 		return
