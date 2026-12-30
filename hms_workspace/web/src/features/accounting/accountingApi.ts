@@ -20,6 +20,8 @@ export const ACCOUNTING_PERMISSIONS = {
   banding: 'accounting.banding_billing.read',
   piutang: 'accounting.piutang.read',
   hutang: 'accounting.hutang.read',
+  pemetaanPenjamin: 'accounting.pemetaan_penjamin.read',
+  pemetaanDebitur: 'accounting.pemetaan_debitur.read',
   aging: 'accounting.aging.read',
   pembantu: 'accounting.buku_pembantu.read',
 } as const;
@@ -701,13 +703,17 @@ export async function getSubsidiaryAccounts(): Promise<SubsidiaryAccounts> {
  * the accounting application — but the state does, because it decides what the row means: an approved row is
  * already in the general ledger, a draft is not.
  */
+/** The account an invoice or a mapping points at. One definition, because it is one shape. */
+const akunRingkas = z.object({ id: z.number(), kode: z.string(), nama: z.string() });
+export type AkunRingkas = z.infer<typeof akunRingkas>;
+
 const tagihanRow = z.object({
   id: z.number(),
   nomor_faktur: z.string(),
   pihak: z.string(),
   penjamin: z.string().nullable(),
   jenis: z.string().nullable(),
-  akun: z.object({ id: z.number(), kode: z.string(), nama: z.string() }).nullable(),
+  akun: akunRingkas.nullable(),
   tanggal_faktur: z.string().nullable(),
   jatuh_tempo: z.string().nullable(),
   tanggal_bayar: z.string().nullable(),
@@ -765,4 +771,73 @@ export async function getReceivables(query: TagihanQuery = {}): Promise<Receivab
 
 export async function getPayables(query: TagihanQuery = {}): Promise<Payables> {
   return parse(payablesSchema, await liveGet('/accounting/hutang', tagihanParams(query)));
+}
+
+/* ------------------------------------------------------------------ mappings: penjamin and debitur ----- */
+
+/**
+ * One payer and the receivable accounts its invoices are posted to, inpatient and outpatient apart.
+ *
+ * A null account means nobody has decided yet. `sudah_diputuskan` says whether anyone ever looked, and the
+ * two must stay distinguishable on screen: "no account" and "decided there is none" are different answers.
+ */
+const payerMapping = z.object({
+  kd_pj: z.string(),
+  nama: z.string(),
+  akun_ranap: akunRingkas.nullable(),
+  akun_ralan: akunRingkas.nullable(),
+  sudah_diputuskan: z.boolean(),
+  diputuskan_pada: z.string().nullable(),
+  catatan: z.string().nullable(),
+});
+export type PayerMapping = z.infer<typeof payerMapping>;
+
+const payerMappingsSchema = z.object({
+  jumlah: z.number(),
+  belum_diputuskan: z.number(),
+  baris: z.array(payerMapping),
+});
+export type PayerMappings = z.infer<typeof payerMappingsSchema>;
+
+/**
+ * One debtor name and the account its receivables are posted to.
+ *
+ * Names are kept verbatim and never merged (D71): two spellings are two debtors until Keuangan says
+ * otherwise. `sisa_piutang` is zero for a name whose invoices are all settled, which is not the same as never
+ * having had any — the mapping still has to be decided for the next invoice.
+ */
+const debtorMapping = z.object({
+  nama: z.string(),
+  akun: akunRingkas.nullable(),
+  sudah_diputuskan: z.boolean(),
+  diputuskan_pada: z.string().nullable(),
+  catatan: z.string().nullable(),
+  sisa_piutang: z.number(),
+});
+export type DebtorMapping = z.infer<typeof debtorMapping>;
+
+const debtorMappingsSchema = z.object({
+  jumlah: z.number(),
+  halaman: z.number(),
+  per_halaman: z.number(),
+  baris: z.array(debtorMapping),
+});
+export type DebtorMappings = z.infer<typeof debtorMappingsSchema>;
+
+export async function getPayerMappings(): Promise<PayerMappings> {
+  return parse(payerMappingsSchema, await liveGet('/accounting/pemetaan/penjamin'));
+}
+
+export async function getDebtorMappings(query: {
+  halaman?: number;
+  belum_diputuskan?: boolean;
+}): Promise<DebtorMappings> {
+  return parse(
+    debtorMappingsSchema,
+    await liveGet('/accounting/pemetaan/debitur', {
+      halaman: query.halaman,
+      // Sent only when asked for: the endpoint refuses a value it cannot read rather than guessing false.
+      belum_diputuskan: query.belum_diputuskan ? '1' : undefined,
+    }),
+  );
 }

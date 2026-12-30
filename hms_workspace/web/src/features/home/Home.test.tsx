@@ -28,6 +28,8 @@ describe('Home', () => {
     ['accounting.buku_pembantu.read', 'Subsidiary Ledger'],
     ['accounting.piutang.read', 'Receivables'],
     ['accounting.hutang.read', 'Payables'],
+    ['accounting.pemetaan_penjamin.read', 'Payer Mapping'],
+    ['accounting.pemetaan_debitur.read', 'Debtor Mapping'],
   ])('shows the card for %s on its own', async (permission, title) => {
     // Each card lives inside a section whose own condition lists the permissions that may open it. A
     // permission missing from that condition hides a screen the user is allowed to open — silently, with no

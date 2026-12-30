@@ -8,6 +8,7 @@ import { TariffWindow } from '@/features/tariffs/TariffWindow';
 import { AccountingWindow } from '@/features/accounting/AccountingWindow';
 import { AgingWindow } from '@/features/accounting/AgingWindow';
 import { BandingBillingWindow } from '@/features/accounting/BandingBillingWindow';
+import { DebtorMappingWindow, PayerMappingWindow } from '@/features/accounting/MappingWindow';
 import { RegisterWindow } from '@/features/accounting/RegisterWindow';
 import { SubsidiaryWindow } from '@/features/accounting/SubsidiaryWindow';
 import { BillingWindow } from '@/features/accounting/BillingWindow';
@@ -64,5 +65,9 @@ function Content({ win }: { win: WindowState }) {
       return <RegisterWindow key={win.id} kind="receivable" />;
     case 'accounting-payables':
       return <RegisterWindow key={win.id} kind="payable" />;
+    case 'accounting-payer-mapping':
+      return <PayerMappingWindow key={win.id} />;
+    case 'accounting-debtor-mapping':
+      return <DebtorMappingWindow key={win.id} />;
   }
 }

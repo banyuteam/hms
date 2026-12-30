@@ -42,6 +42,8 @@ export function Home() {
   const canPembantu = usePermission(ACCOUNTING_PERMISSIONS.pembantu);
   const canPiutang = usePermission(ACCOUNTING_PERMISSIONS.piutang);
   const canHutang = usePermission(ACCOUNTING_PERMISSIONS.hutang);
+  const canPetaPenjamin = usePermission(ACCOUNTING_PERMISSIONS.pemetaanPenjamin);
+  const canPetaDebitur = usePermission(ACCOUNTING_PERMISSIONS.pemetaanDebitur);
 
   return (
     <div className="@container">
@@ -115,7 +117,9 @@ export function Home() {
           canAging ||
           canPembantu ||
           canPiutang ||
-          canHutang) && (
+          canHutang ||
+          canPetaPenjamin ||
+          canPetaDebitur) && (
           <section aria-labelledby="home-finance">
             <h2 id="home-finance" className={overline}>
               {t('tariff.home.section')}
@@ -209,6 +213,26 @@ export function Home() {
                   description={t('hutang.home.desc')}
                   verb={t('hutang.home.open')}
                   onOpen={() => open('accounting-payables')}
+                />
+              )}
+              {canPetaPenjamin && (
+                <ModuleCard
+                  icon={windowIcon('accounting-payer-mapping')}
+                  layout="row"
+                  title={t('pemetaanPenjamin.title')}
+                  description={t('pemetaanPenjamin.home.desc')}
+                  verb={t('pemetaanPenjamin.home.open')}
+                  onOpen={() => open('accounting-payer-mapping')}
+                />
+              )}
+              {canPetaDebitur && (
+                <ModuleCard
+                  icon={windowIcon('accounting-debtor-mapping')}
+                  layout="row"
+                  title={t('pemetaanDebitur.title')}
+                  description={t('pemetaanDebitur.home.desc')}
+                  verb={t('pemetaanDebitur.home.open')}
+                  onOpen={() => open('accounting-debtor-mapping')}
                 />
               )}
             </div>

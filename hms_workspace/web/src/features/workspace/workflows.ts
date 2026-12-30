@@ -26,6 +26,8 @@ export const WORKFLOWS = {
   'subsidiary-ledger': 'accounting-subsidiary',
   receivables: 'accounting-receivables',
   payables: 'accounting-payables',
+  'payer-mapping': 'accounting-payer-mapping',
+  'debtor-mapping': 'accounting-debtor-mapping',
 } as const satisfies Record<string, WindowKind>;
 
 export type WorkflowSlug = keyof typeof WORKFLOWS;
