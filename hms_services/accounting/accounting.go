@@ -38,6 +38,7 @@ const (
 	PermHutangRead           = "accounting.hutang.read"
 	PermPemetaanPenjaminRead = "accounting.pemetaan_penjamin.read"
 	PermPemetaanDebiturRead  = "accounting.pemetaan_debitur.read"
+	PermPeriodeRead          = "accounting.periode.read"
 	PermAgingRead            = "accounting.aging.read"
 	PermAkunRead             = "accounting.akun.read"
 	PermBillingRead          = "accounting.billing.read"
@@ -56,6 +57,7 @@ var Permissions = []iam.PermissionDef{
 	{Code: PermHutangRead, Description: "View the payables register, one row per invoice, naming creditors"},
 	{Code: PermPemetaanPenjaminRead, Description: "View which payer (penjamin) maps to which revenue account"},
 	{Code: PermPemetaanDebiturRead, Description: "View which debtor maps to which receivable account, naming debtors"},
+	{Code: PermPeriodeRead, Description: "View which accounting periods are locked, and the state of their closing"},
 	{Code: PermAgingRead, Description: "View receivable and payable ageing, including counterparty names"},
 	{Code: PermAkunRead, Description: "View the chart of accounts (Daftar Akun)"},
 	{Code: PermBillingRead, Description: "View the billing register (Daftar Billing), per encounter"},
@@ -101,6 +103,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	route("GET /api/v1/accounting/hutang", PermHutangRead, h.hutang)
 	route("GET /api/v1/accounting/pemetaan/penjamin", PermPemetaanPenjaminRead, h.pemetaanPenjamin)
 	route("GET /api/v1/accounting/pemetaan/debitur", PermPemetaanDebiturRead, h.pemetaanDebitur)
+	route("GET /api/v1/accounting/periode", PermPeriodeRead, h.periode)
 	route("GET /api/v1/accounting/aging", PermAgingRead, h.aging)
 	route("GET /api/v1/accounting/akun", PermAkunRead, h.akun)
 	route("GET /api/v1/accounting/billing", PermBillingRead, h.billing)
@@ -945,6 +948,65 @@ func (h *Handler) pemetaanDebitur(w http.ResponseWriter, r *http.Request) {
 		detail["undecided_only"] = "true"
 	}
 	if h.record(w, r, PermPemetaanDebiturRead, "pemetaan:debitur", detail) {
+		httpx.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// Period is one accounting month and whether anything may still be posted into it.
+//
+// Dates, never names. Who locked a period and who rejected a closing stay in the accounting application, and
+// so does the rejection text: it is a free sentence one colleague writes for another, not a field.
+//
+// ClosingRejected is a flag rather than a reason for the same cause. It says a closing was sent back; what
+// was wrong with it is read in the application that holds it.
+type Period struct {
+	Year               int     `json:"tahun"`
+	Month              int     `json:"bulan"`
+	Period             string  `json:"periode"`
+	Locked             bool    `json:"terkunci"`
+	LockedAt           *string `json:"dikunci_pada"`
+	ClosingSubmittedAt *string `json:"closing_diajukan_pada"`
+	ClosingRejected    bool    `json:"closing_ditolak"`
+}
+
+// Periods is GET /api/v1/accounting/periode.
+//
+// A month with no row is NOT an open month. Periods are born when the first journal arrives (accounting
+// decision D52), so a gap means no journal was ever posted into that month — which is a different fact from
+// "posting is still allowed", and the more alarming of the two for a month that has already passed. Nothing
+// here fills the gaps; whoever renders this has to say what a gap means rather than leave it blank.
+type Periods struct {
+	Count int      `json:"jumlah"`
+	Rows  []Period `json:"baris"`
+}
+
+func (h *Handler) periode(w http.ResponseWriter, r *http.Request) {
+	raw := r.URL.Query().Get("tahun")
+
+	// Refused rather than dropped. Upstream reads an unparsable year as 0 and answers with every period it
+	// has; a caller who asked for one year and silently received eleven has been told something false.
+	year, ok := intParam(raw, 0, 2000, 2100)
+	if raw != "" && !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
+			"tahun must be a year between 2000 and 2100.")
+		return
+	}
+
+	up := url.Values{}
+	detail := map[string]string{"report": "periode"}
+	if raw != "" {
+		up.Set("tahun", strconv.Itoa(year))
+		detail["year"] = strconv.Itoa(year)
+	}
+
+	var out Periods
+	if err := h.reader.Get(r.Context(), "/api/v1/periode", up, &out); err != nil {
+		h.failed(w, "periode", err)
+		return
+	}
+
+	detail["rows"] = strconv.Itoa(len(out.Rows))
+	if h.record(w, r, PermPeriodeRead, "periode", detail) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
 }

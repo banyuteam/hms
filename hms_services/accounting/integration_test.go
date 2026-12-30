@@ -96,6 +96,7 @@ func (stubReader) Get(_ context.Context, path string, _ url.Values, out any) err
 		"/api/v1/hutang":                        hutangBody,
 		"/api/v1/pemetaan/penjamin":             penjaminBody,
 		"/api/v1/pemetaan/debitur":              debiturBody,
+		"/api/v1/periode":                       periodeBody,
 	}
 	body, ok := bodies[path]
 	if !ok {
@@ -129,6 +130,7 @@ var reports = []report{
 	{"/api/v1/accounting/hutang", PermHutangRead},
 	{"/api/v1/accounting/pemetaan/penjamin", PermPemetaanPenjaminRead},
 	{"/api/v1/accounting/pemetaan/debitur", PermPemetaanDebiturRead},
+	{"/api/v1/accounting/periode", PermPeriodeRead},
 	{"/api/v1/accounting/aging?type=receivable", PermAgingRead},
 	{"/api/v1/accounting/akun", PermAkunRead},
 	{"/api/v1/accounting/billing", PermBillingRead},

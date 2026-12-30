@@ -595,6 +595,70 @@ func TestMappingAuditNamesNoDebtorAndNoPayer(t *testing.T) {
 	}
 }
 
+// periodeBody is what ReferensiApiController::periode() sends: three months of 2026, one closed, one with a
+// closing sent back, one still open. April is absent on purpose — no journal ever reached it.
+const periodeBody = `{
+  "jumlah": 3,
+  "baris": [
+    {"tahun":2026,"bulan":1,"periode":"2026-01","terkunci":true,
+     "dikunci_pada":"2026-02-10T09:00:00+07:00",
+     "closing_diajukan_pada":"2026-02-08T09:00:00+07:00","closing_ditolak":false},
+    {"tahun":2026,"bulan":2,"periode":"2026-02","terkunci":false,"dikunci_pada":null,
+     "closing_diajukan_pada":"2026-03-05T09:00:00+07:00","closing_ditolak":true},
+    {"tahun":2026,"bulan":3,"periode":"2026-03","terkunci":false,"dikunci_pada":null,
+     "closing_diajukan_pada":null,"closing_ditolak":false}]
+}`
+
+func TestPeriodeContractReadsTheWholePayload(t *testing.T) {
+	var out Periods
+	dec := json.NewDecoder(strings.NewReader(periodeBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		t.Fatalf("period payload no longer fits this package's contract: %v", err)
+	}
+
+	// A rejected closing is a flag; the sentence explaining it never leaves the accounting application.
+	if !out.Rows[1].ClosingRejected || out.Rows[1].Locked {
+		t.Errorf("a period whose closing was sent back is not locked: %+v", out.Rows[1])
+	}
+	// D52: three rows for a year that has twelve months. The gap is a fact, not a hole to fill here.
+	if out.Count != 3 {
+		t.Errorf("count %d, want 3 — periods exist only where a journal arrived", out.Count)
+	}
+}
+
+func TestPeriodeRefusesAYearItCannotRead(t *testing.T) {
+	h, rd, _ := newHandler()
+	rd.body = periodeBody
+
+	// Upstream reads an unparsable year as 0 and answers with every period it has. A caller who asked for one
+	// year and silently got eleven has been told something false.
+	for _, query := range []string{"?tahun=abc", "?tahun=0", "?tahun=12026"} {
+		w := call(h.periode, "/api/v1/accounting/periode"+query)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", query, w.Code)
+		}
+	}
+	if rd.gotPth != "" {
+		t.Errorf("none of those should have reached upstream, but %q did", rd.gotPth)
+	}
+}
+
+func TestPeriodeAuditNamesNobody(t *testing.T) {
+	h, rd, au := newHandler()
+	rd.body = periodeBody
+
+	if w := call(h.periode, "/api/v1/accounting/periode?tahun=2026"); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if len(au.events) != 1 {
+		t.Fatalf("audit %+v", au.events)
+	}
+	if got := au.events[0].Detail; got["year"] != "2026" || got["rows"] != "3" {
+		t.Errorf("detail %+v", got)
+	}
+}
+
 // agingBody is the shape LaporanApiController::aging() really sends, with synthetic figures: six buckets including
 // the undated one (accounting decision D74), the D76 coverage block and the overpayment list. grand_total carries
 // no name or penjamin and as_of_date is written out for a reader, both exactly as the accounting application sends
@@ -714,6 +778,7 @@ func TestEveryReportAudits(t *testing.T) {
 			"/api/v1/accounting/hutang":                h.hutang,
 			"/api/v1/accounting/pemetaan/penjamin":     h.pemetaanPenjamin,
 			"/api/v1/accounting/pemetaan/debitur":      h.pemetaanDebitur,
+			"/api/v1/accounting/periode":               h.periode,
 			"/api/v1/accounting/buku-pembantu":         h.bukuPembantu,
 			"/api/v1/accounting/buku-pembantu/pilihan": h.bukuPembantuPilihan,
 			"/api/v1/accounting/akun":                  h.akun,
